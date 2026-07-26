@@ -1,0 +1,22 @@
+#+title: L'Chaim README
+
+This is a tool for managing various aspects of Orthodox Jewish life and deepening the understanding of the Torah.
+
+* FEATURES
+** Hebrew calendar <-> Gregorian calendar conversion
+** Triennial Torah Readings
+** Candle-lighting times
+
+* ABOUT
+The Triennial cycle is a Torah reading cycle that finishes once every 3 1/2
+years, or twice every 7 years.
+
+Torah readings are influenced by the following factors:
+
+1. Normal timing--"How much text do we read every week to finish once every 3
+   1/2 years?"
+2. Festivals.
+
+What that means is that we need to:
+1. Have a table of normal readings.
+2. If a day is a festival, select from a special table of readings just for that day.
