@@ -1,0 +1,845 @@
+#+TITLE: The Basics of macOS UI Development with cl-nextstep
+#+AUTHOR: Micah Jonah Killian
+#+OPTIONS: toc:3 num:3
+
+* 1. General
+
+This document tells you how to make a native macOS user interface with
+Common Lisp and the library cl-nextstep.
+
+A native user interface uses AppKit.
+AppKit is the macOS system for windows, buttons, text fields, and menus.
+The program does not draw the controls.
+macOS draws the controls.
+
+This document uses Simplified Technical English (ASD-STE100).
+Each procedure step is one command or one action.
+
+The sample program is the temperature converter in
+=practice/converter=.
+That program shows one window with labels, text fields, and buttons.
+
+For the procedure that makes an empty window and an application
+bundle, refer to =practice/window/TUTORIAL.org=.
+
+* 2. Terms
+
+| Term               | Meaning                                                                                    |
+|--------------------+--------------------------------------------------------------------------------------------|
+| AppKit             | The macOS system that makes windows and controls.                                          |
+| Widget             | One control on the screen: a button, a text field, or a label.                             |
+| Window             | The rectangle with a title bar. The user can move it and close it.                         |
+| Content view       | The interior of the window. Widgets go on this view.                                       |
+| Superview          | A view that contains other views.                                                          |
+| Subview            | A view that is inside a superview.                                                         |
+| Event              | One input: a mouse click, a key, or a command to redraw.                                   |
+| Event loop         | The AppKit loop that waits for the next event and handles it.                              |
+| Main thread        | The first thread of the process. AppKit must run on this thread.                           |
+| Target             | The AppKit object that receives a click.                                                   |
+| Action             | The AppKit message that the target receives.                                               |
+| Selector           | The name of an Objective-C method, for example =lispWidgetHandle:=.                        |
+| cocoa-ref          | The AppKit pointer that a Lisp widget object holds.                                        |
+| Shared library     | The file =libcl-nextstep.dylib=. Lisp uses this file to talk to AppKit.                    |
+| Application bundle | A directory with the suffix =.app=. macOS starts this directory as an application.         |
+| Special variable   | A Lisp variable with =defvar= or =defparameter=. You can change it while the program runs. |
+
+* 3. How a native interface is built
+
+A Lisp program in a terminal does work, then stops.
+A macOS application does not stop after it shows a window.
+The application waits for the user.
+
+The usual tree is:
+
+#+begin_example
+NSApplication          (the process: event loop, menu bar)
+  └── NSWindow         (one window)
+        └── content view
+              └── widgets (labels, fields, buttons)
+#+end_example
+
+=NSApplication= is not a view.
+Each window has a content view.
+The content view can have zero subviews (an empty window) or many
+subviews (the converter).
+
+You must do this work, in this sequence:
+
+1. Make the window.
+2. Make the widgets.
+3. Put the widgets on the content view.
+4. Connect clicks and Return keys to Lisp functions.
+5. Show the window.
+6. Start the event loop on the main thread.
+
+If you skip step 3, the widgets exist in Lisp but they are not on
+the screen.
+If you skip step 6, the process can stop and the window disappears.
+
+** 3.1 Position on the screen
+
+AppKit uses a point as the unit of length.
+The origin of a view is the bottom-left corner.
+=x= increases to the right.
+=y= increases to the top.
+
+A widget has a frame: =x=, =y=, width, and height.
+Those numbers are in the coordinates of the superview.
+
+** 3.2 Lisp objects and AppKit objects
+
+cl-nextstep gives some Lisp classes: =ns:window=, =ns:text-field=,
+=ns:button=, =ns:slider=.
+Each Lisp object holds one AppKit pointer in the slot =cocoa-ref=.
+
+=make-instance= makes the Lisp object and the AppKit object.
+Keyword arguments such as =:x= and =:title= are not Lisp slots.
+The function =initialize-instance= sends those values to AppKit,
+then discards them.
+
+To change a widget after it is on the screen, send an AppKit
+message.
+Do not expect a change to a Lisp keyword to change the live widget.
+
+** 3.3 Messages to AppKit
+
+The function =ns:objc= sends an Objective-C message.
+
+#+begin_src lisp
+(ns:objc receiver "setTitle:" :pointer a-string)
+#+end_src
+
+That form is the same as this Objective-C code:
+
+#+begin_src objc
+[receiver setTitle:aString];
+#+end_src
+
+=:pointer= is a type, not an assignment.
+The type tells CFFI that the value is an object pointer.
+If =:pointer= is the last item and there is no value after it, it is
+the return type.
+
+=ns:objc= unwraps the receiver with =cocoa-ref=.
+It does not unwrap other arguments.
+If the argument is a Lisp widget, pass =(ns::cocoa-ref widget)=.
+
+** 3.4 What cl-nextstep includes
+
+cl-nextstep is a small set of Lisp classes plus a shared library.
+It does not include a class for every AppKit control.
+
+It includes classes for a window, a text field, a button, a slider,
+a view, and some other objects.
+
+You can still make other AppKit classes with =ns:alloc= and
+=ns:objc=.
+You then hold a pointer and send messages yourself.
+
+* 4. The sample program
+
+The converter lives in =practice/converter=.
+
+The window contains:
+
+- A label and a text field for Fahrenheit
+- A label and a text field for Celsius
+- A button =F → C=
+- A button =C → F=
+
+The user types a number and clicks a button, or presses Return in a
+field.
+The program writes the converted number in the other field.
+
+Start the program from a Sly REPL:
+
+1. Start SBCL with 4096 MB of memory.
+2. Load the system.
+3. Call =(converter:main)=.
+
+   #+begin_src lisp
+   (asdf:load-system "converter")
+   (converter:main)
+   #+end_src
+
+CAUTION: Do not load =run.lisp= from Sly.
+That file starts the application and can stop the Lisp process.
+From Sly, load the system and call =converter:main=.
+
+From a terminal:
+
+#+begin_src sh
+cd practice/converter
+make run
+#+end_src
+
+* 5. Why require sb-posix?
+
+The start of =src/app.lisp= is:
+
+#+begin_src lisp
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  #+sbcl (require :sb-posix))
+#+end_src
+
+** 5.1 What sb-posix is
+
+=sb-posix= is an SBCL module.
+The module gives Lisp functions for POSIX operating-system calls.
+
+The dumped application uses one function:
+
+#+begin_src lisp
+(sb-posix:setenv "CFProcessPath" (uiop:native-namestring exe) 1)
+#+end_src
+
+=setenv= sets an environment variable for the process.
+The Common Lisp standard does not include =setenv=.
+SBCL does not load =sb-posix= until you require the module.
+
+** 5.2 What eval-when does
+
+The compiler, the loader, and the evaluator are three different
+times.
+
+| Keyword             | When it runs                                          |
+|---------------------+-------------------------------------------------------|
+| =:compile-toplevel= | When SBCL compiles the file.                          |
+| =:load-toplevel=    | When SBCL loads the compiled file or the source file. |
+| =:execute=          | When you evaluate the form in a REPL.                 |
+
+Without =eval-when=, a =require= at the top of the file can run only
+when you load source.
+The compiler can then see =sb-posix:setenv= before the package
+=sb-posix= exists.
+SBCL stops.
+
+The =eval-when= form loads the module at compile time, at load time,
+and at evaluation time.
+The package exists before the compiler reads =setenv=.
+
+** 5.3 What #+sbcl does
+
+=#+sbcl= limits the form to SBCL.
+Other Lisp systems ignore the form.
+
+** 5.4 What CFProcessPath does
+
+=CFProcessPath= is an environment variable on macOS.
+Launch Services uses the variable to find the application of a
+process.
+
+When the user opens =Converter.app= from Finder, macOS starts the
+executable file in the bundle.
+macOS already knows the application.
+
+When SBCL starts a Lisp image, macOS can treat the process as a
+command-line tool.
+Then the Dock, the menu bar, and the window focus can be wrong.
+
+=toplevel= sets =CFProcessPath= to the path of the executable file.
+macOS then connects the process to =Info.plist= and to the bundle.
+
+You need =sb-posix= for that call in the dumped executable.
+If you only develop in a REPL, =toplevel= does not run, but keep the
+=require= so that compile and load of =app.lisp= always succeed.
+
+* 6. How do I make and display widgets?
+
+Do this work, in this sequence:
+
+1. Make a window.
+2. Make each widget.
+3. Put the widgets on the content view of the window.
+4. Show the window.
+
+** 6.1 Make a window
+
+#+begin_src lisp
+(make-instance 'ns:window
+               :title "Converter"
+               :w 420
+               :h 160
+               :resizable nil
+               :close-fn (lambda () (window-closed :quit-on-close quit-on-close)))
+#+end_src
+
+=ns:window= is a cl-nextstep class.
+The class makes a standard macOS window with a title bar.
+
+| Keyword        | Function |
+|----------------+----------|
+| =:title=       | The text in the title bar. |
+| =:w= =:h=      | The width and the height of the content view, in points. |
+| =:resizable=   | If =nil=, the user cannot change the size. |
+| =:close-fn=    | A function that runs when the user closes the window. |
+
+** 6.2 Make a text field or a label
+
+A label and an input field are both =ns:text-field=.
+The difference is the settings.
+
+Label:
+
+#+begin_src lisp
+(make-instance 'ns:text-field
+               :x 20 :y 100 :w 110 :h 24
+               :editable nil
+               :text "Fahrenheit")
+#+end_src
+
+Input field:
+
+#+begin_src lisp
+(make-instance 'ns:text-field
+               :x 140 :y 100 :w 260 :h 24
+               :editable t
+               :text "32")
+#+end_src
+
+The keywords =:x=, =:y=, =:w=, =:h=, =:editable=, and =:text= go to
+=initialize-instance=.
+They are not slots on the Lisp object.
+
+** 6.3 Make a button
+
+#+begin_src lisp
+(make-instance 'ns:button
+               :x 20 :y 20 :w 100 :h 32
+               :title "F → C")
+#+end_src
+
+The class sets a rounded bezel and a momentary push-in type.
+Those values are the usual values for a clickable button on macOS.
+
+** 6.4 Put the widgets in the window
+
+A widget is not on the screen after =make-instance=.
+You must add it to a superview.
+
+#+begin_src lisp
+(ns:add-subviews (ns:content-view win)
+                 f-label f-field c-label c-field f-to-c c-to-f)
+#+end_src
+
+=ns:content-view= is the interior of the window.
+=ns:add-subviews= sends =addSubview:= for each widget.
+
+After this call, the widgets are children of the content view.
+They draw in the coordinates of that view.
+
+** 6.5 Show the window
+
+#+begin_src lisp
+(ns:objc win "center")
+(ns:window-show win)
+(ns:objc win "makeFirstResponder:" :pointer (ns::cocoa-ref f-field))
+#+end_src
+
+| Call | Function |
+|------+----------|
+| =center= | Put the window in the center of the screen. |
+| =ns:window-show= | Bring the window to the front. |
+| =makeFirstResponder:= | Give the keyboard to that widget. |
+
+The first time you call =converter:main=, the function also starts
+the event loop.
+The window stays on the screen because the process waits in that
+loop.
+
+** 6.6 Tab order
+
+The message =setNextKeyView:= sets the next widget for the Tab key.
+
+#+begin_src lisp
+(ns:objc f-field "setNextKeyView:" :pointer (ns::cocoa-ref c-field))
+(ns:objc c-field "setNextKeyView:" :pointer (ns::cocoa-ref f-to-c))
+(ns:objc f-to-c "setNextKeyView:" :pointer (ns::cocoa-ref c-to-f))
+(ns:objc c-to-f "setNextKeyView:" :pointer (ns::cocoa-ref f-field))
+#+end_src
+
+The loop is:
+
+Fahrenheit field → Celsius field → F→C → C→F → Fahrenheit field.
+
+NOTE: macOS can skip buttons when the user presses Tab.
+The setting "Keyboard navigation" in System Settings includes
+buttons in the loop.
+
+* 7. What are some settings for widgets?
+
+There are two times when you set a widget:
+
+1. At creation, with keyword arguments to =make-instance=.
+2. After creation, with =ns:objc= setter messages.
+
+** 7.1 Keywords at creation
+
+=ns:text-field=:
+
+| Keyword         | Function |
+|-----------------+----------|
+| =:x= =:y= =:w= =:h= | The frame in the superview. |
+| =:editable=     | If true, the user can type. |
+| =:text=         | The initial string. |
+| =:back-color=   | Optional background color. |
+| =:fore-color=   | Optional text color. |
+
+=ns:button=:
+
+| Keyword         | Function |
+|-----------------+----------|
+| =:x= =:y= =:w= =:h= | The frame. |
+| =:title=        | The caption on the button. |
+| =:action=       | Optional Lisp function for a click. |
+| =:bezel-style=  | The look of the button. Default =1= (rounded). |
+| =:button-type=  | The click behavior. Default =7= (momentary push-in). |
+
+=ns:slider=:
+
+| Keyword   | Function |
+|-----------+----------|
+| =:action= | Lisp function when the value changes. |
+| =:value=  | Initial float value. |
+| =:color=  | Optional track color. |
+
+** 7.2 Messages after creation
+
+A setter message has the form =setName:=.
+A getter message has the form =name= (no =set=).
+
+Labels (make the field look like static text):
+
+| Message | Usual value | Function |
+|---------+-------------+----------|
+| =setBezeled:= | =nil= | No sunken border. |
+| =setDrawsBackground:= | =nil= | No white fill. |
+| =setSelectable:= | =nil= | A click does not start a selection. |
+| =setAlignment:= | =0= (left) or =2= (right) | Horizontal alignment of the text. |
+
+Input fields:
+
+| Message | Usual value | Function |
+|---------+-------------+----------|
+| =setAlignment:= | =2= | Put numbers on the right. |
+| =setUsesSingleLineMode:= | =t= | No wrap. Return activates the field. |
+
+The string of a text field:
+
+#+begin_src lisp
+(ns:objc field "stringValue" :pointer)      ; read
+(ns:objc field "setStringValue:" :pointer s) ; write
+#+end_src
+
+The converter wraps those calls in =field-string=.
+
+** 7.3 Change a live widget
+
+The keyword =:text= is gone after =make-instance=.
+To change the caption of a label that is on the screen:
+
+#+begin_src lisp
+(ns:objc label "setStringValue:"
+         :pointer (ns:autorelease (ns:make-ns-string "°F")))
+#+end_src
+
+You must send this message on the event-loop thread.
+Refer to section 9.
+
+* 8. How do I make widgets do something?
+
+AppKit does not call a Lisp function by name.
+A control stores a **target** and an **action**.
+When the user clicks, AppKit sends the action message to the target
+and passes the control as =sender=.
+
+In Objective-C:
+
+#+begin_src objc
+[button setTarget:theApp];
+[button setAction:@selector(lispWidgetHandle:)];
+;; on click:
+[theApp lispWidgetHandle:button];
+#+end_src
+
+** 8.1 What cl-nextstep does
+
+Lisp cannot add a new Objective-C method for each button.
+cl-nextstep uses one method on =LispApplication=:
+=lispWidgetHandle:=.
+
+A hash table maps the pointer of the widget to a Lisp function:
+
+=ns:*widget-id-map*=.
+
+The C method calls the Lisp callback =app-widget-callback=.
+That callback looks up the sender and funcalls the Lisp function
+with the sender pointer.
+
+** 8.2 Connect a widget in the converter
+
+#+begin_src lisp
+(set-widget-action f-to-c #'convert-f-to-c)
+(set-widget-action f-field #'convert-f-to-c)
+#+end_src
+
+=set-widget-action= does three things:
+
+1. Store =action= in =*widget-id-map*= under the pointer of the widget.
+2. Set the target to the shared =LispApplication= object.
+3. Set the action to the selector =lispWidgetHandle:=.
+
+A click on the button, or Return in the field, runs
+=convert-f-to-c=.
+
+You can also pass =:action= to =make-instance= of =ns:button= or
+=ns:slider=.
+The class then does the same target and action work.
+
+** 8.3 Write the Lisp function
+
+The function receives the sender.
+
+#+begin_src lisp
+(defun convert-f-to-c (sender)
+  (declare (ignore sender))
+  (let ((n (parse-number (field-string *fahrenheit-field*))))
+    (if n
+        (setf (field-string *celsius-field*)
+              (format-temperature (temp:fahrenheit-to-celsius n)))
+        (beep))))
+#+end_src
+
+The function reads one field, converts the number, and writes the
+other field.
+If the text is not a number, the function beeps.
+
+NOTE: =#'convert-f-to-c= is the function object at the time of
+=set-widget-action=.
+If you redefine =convert-f-to-c= later, the hash table still holds
+the old object.
+To pick up a new definition without a new connection, store the
+symbol ='convert-f-to-c= and funcall the symbol.
+A function that =convert-f-to-c= calls by name, such as
+=fahrenheit-to-celsius=, does use the new definition.
+
+** 8.4 Errors during a click
+
+If the Lisp function signals an error, cl-nextstep calls =break=
+instead of a stop of the event loop.
+You get a debugger in the REPL.
+The message starts with =catch signal while handle Widget Callback=.
+
+* 9. How do I make the UI hotswappable?
+
+Hotswap means: change Lisp code or widget text while the window is
+on the screen, without a restart of SBCL.
+
+There are two different operations:
+
+1. Redefine a function (code).
+2. Change a live AppKit object (widgets on the screen).
+
+** 9.1 Redefine a function
+
+Compile the new function in Sly (=C-c C-c=).
+
+If a click calls that function by name, the next click uses the new
+body.
+You do not need the event loop only because the definition changed.
+
+If the hash table holds a function object (=#'convert-f-to-c=),
+redefine does not change the click until you call
+=set-widget-action= again.
+
+** 9.2 Keep a reference to the live widget
+
+A string in source is not the string on the screen.
+After =show-window= runs, the label is an =NSTextField=.
+To change it, you must hold that object.
+
+The converter uses special variables:
+
+#+begin_src lisp
+(defvar *fahrenheit-label* nil)
+#+end_src
+
+=show-window= stores the widgets:
+
+#+begin_src lisp
+(setf *fahrenheit-label* f-label
+      *celsius-label* c-label
+      *fahrenheit-field* f-field
+      *celsius-field* c-field)
+#+end_src
+
+If you add a new special after the window is on the screen, the
+current window does not fill that special.
+The value is =nil=.
+A call to =cocoa-ref= on =nil= fails.
+Open a new window with =(converter:main)= after you change
+=show-window=.
+
+** 9.3 Change a widget from Sly
+
+AppKit accepts widget changes only on the event-loop thread.
+Sly runs on a different thread.
+Wrap the change in =ns:with-event-loop=.
+
+#+begin_src lisp
+(converter:set-fahrenheit-label "°F")
+(converter:set-celsius-label "°C")
+#+end_src
+
+Those functions send =setStringValue:= on the event loop.
+
+If you write the call yourself:
+
+#+begin_src lisp
+(ns:with-event-loop ()
+  (setf (field-string *fahrenheit-label*) "°F"))
+#+end_src
+
+CAUTION: If =*fahrenheit-label*= is =nil=, =cocoa-ref= fails with
+"no applicable method".
+The window that is on the screen was built before the special was
+set.
+Call =(converter:main)= once, then retry.
+
+** 9.4 Rebuild the window
+
+If you change layout, add a widget, or change =show-window=, compile
+the function and call:
+
+#+begin_src lisp
+(converter:main)
+#+end_src
+
+The call opens a **new** window with the new layout.
+The old window stays until you close it.
+
+Layout parameters such as =*window-width*= do not resize a window
+that already exists.
+A new window reads those parameters.
+
+** 9.5 Procedure for a label change
+
+1. Keep the REPL and the event loop in operation.
+2. Change the Lisp source.
+3. Compile the changed function.
+4. If the change is a live string, call =set-fahrenheit-label= or
+   =set-celsius-label=.
+5. If the change is in =show-window=, call =(converter:main)= and
+   use the new window.
+
+* 10. How do I keep the Lisp process when I close the window?
+
+In development you want this:
+
+- Close the window.
+- Keep SBCL and Sly.
+
+In the dumped application you want this:
+
+- Close the window.
+- Stop the process.
+
+** 10.1 The close function
+
+=ns:window= calls =:close-fn= when the user closes the window
+(the close button or Cmd-W).
+
+If =:close-fn= is =#'ns:quit=, the process stops.
+That stop also kills Sly.
+
+The converter uses a function that can quit or not:
+
+#+begin_src lisp
+(defun window-closed (&key quit-on-close)
+  (forget-widgets)
+  (when quit-on-close
+    (ns:quit)))
+#+end_src
+
+=forget-widgets= sets the specials to =nil=.
+The closed AppKit objects are then not used by accident.
+
+** 10.2 Default from the REPL
+
+#+begin_src lisp
+(defun development-image-p ()
+  (or (member :slynk *features*)
+      (member :swank *features*)))
+
+(defun main (&key (quit-on-close (not (development-image-p))))
+  ...)
+#+end_src
+
+If Slynk or Swank is loaded, =quit-on-close= defaults to =nil=.
+Close the window.
+The event loop continues.
+Call =(converter:main)= to open a new window.
+
+** 10.3 Default for the executable file
+
+=toplevel= calls:
+
+#+begin_src lisp
+(main :quit-on-close t)
+#+end_src
+
+=run.lisp= from a terminal (no Sly) also uses the default =t=.
+Close the window.
+The process stops.
+
+** 10.4 Cmd-Q
+
+Cmd-Q is Quit.
+That command stops the application, including a REPL session.
+Window close and Quit are different commands.
+
+** 10.5 Procedure in Sly
+
+1. Start SBCL with 4096 MB of memory.
+2. Load the =converter= system. Do not load =run.lisp=.
+3. Call =(converter:main)= once.
+4. Close the window with the close button.
+5. Make sure that Sly still answers.
+6. Call =(converter:main)= again.
+
+* 11. What dependencies are necessary for an executable?
+
+An executable file is a dumped SBCL image inside an application
+bundle.
+The image contains Lisp code.
+The bundle must also contain the shared library and =Info.plist=.
+
+** 11.1 Lisp systems
+
+=converter.asd= depends on:
+
+| System        | Function |
+|---------------+----------|
+| =cffi=        | Call C and load =.dylib= files. |
+| =cl-nextstep= | Windows, widgets, event loop. |
+
+cl-nextstep also loads other Lisp systems (for example Alexandria,
+Bordeaux-Threads, trivial-main-thread, cl-opengl).
+Those systems must be on the ASDF source registry when you dump
+the image.
+
+This sample puts those systems in =practice/converter/vendored/=.
+=vend get= fetches them.
+=run.lisp= and =build.lisp= tell ASDF to look only in the project
+directory tree.
+
+** 11.2 Shared library
+
+You must have =libcl-nextstep.dylib=.
+Make it in the cl-nextstep =C= directory with =cmake= and =make=.
+
+The build script copies the file to:
+
+=Converter.app/Contents/MacOS/libcl-nextstep.dylib=
+
+=toplevel= loads the file from the same directory as the executable
+file.
+
+If the file is missing, the application cannot make a window.
+
+** 11.3 Application bundle files
+
+#+begin_example
+Converter.app/
+  Contents/
+    Info.plist
+    MacOS/
+      Converter
+      libcl-nextstep.dylib
+    Resources/
+#+end_example
+
+| File | Function |
+|------+----------|
+| =Info.plist= | Name, identifier, executable name, =NSPrincipalClass=. |
+| =MacOS/Converter= | The SBCL executable image. |
+| =MacOS/libcl-nextstep.dylib= | The AppKit bridge. |
+
+=NSPrincipalClass= must be =LispApplication=.
+=CFBundleExecutable= must be =Converter=.
+
+** 11.4 SBCL at dump time
+
+Start SBCL with =--dynamic-space-size 4096= when you load
+cl-nextstep and when you dump the image.
+The default heap is too small.
+
+The dumped executable contains the loaded code.
+It does not need the same heap size only to show the converter
+window.
+
+** 11.5 Entry function
+
+=sb-ext:save-lisp-and-die= uses =:toplevel #'converter:toplevel=.
+
+=toplevel= must:
+
+1. Disable the debugger.
+2. Set =CFProcessPath= (needs =sb-posix=).
+3. Load =libcl-nextstep.dylib=.
+4. Call =main= with =:quit-on-close t=.
+5. Call =uiop:quit= after the event loop returns.
+
+** 11.6 What you do not put in the bundle
+
+You do not copy Quicklisp into the bundle.
+The dump already contains the compiled Lisp systems.
+
+You do not copy SBCL as a separate program.
+The executable file is SBCL plus the loaded image.
+
+** 11.7 Make the bundle
+
+From =practice/converter=:
+
+#+begin_src sh
+make app
+#+end_src
+
+Or:
+
+#+begin_src sh
+make open
+#+end_src
+
+=codesign --force --deep -s - Converter.app= signs the bundle for
+local use.
+SBCL can cause the message =main executable failed strict validation=.
+You can ignore that message on your computer.
+
+* 12. If a problem occurs
+
+| Problem | Action |
+|---------+--------|
+| =cocoa-ref= on =nil= | The special has no widget. Call =(converter:main)= after you store the widget in =show-window=. |
+| Click does nothing | Make sure that you called =set-widget-action= or passed =:action=. Make sure that the widget is a subview. |
+| New function body does not run on click | The hash table holds an old function object. Call =set-widget-action= again, or store a symbol. |
+| Window close kills Sly | =:close-fn= calls =ns:quit=. Use =quit-on-close= =nil= in the REPL. Do not load =run.lisp= from Sly. |
+| Cmd-Q kills Sly | That command is Quit. Use the window close button. |
+| Widget change from Sly fails | Wrap the change in =ns:with-event-loop=. |
+| Tab skips buttons | Enable Keyboard navigation in System Settings. |
+| Heap error or a stop during compile of cl-opengl | Start SBCL with =--dynamic-space-size 4096=. |
+| Bundle has no window | Make sure that =libcl-nextstep.dylib= is in =Contents/MacOS/=. Make sure that =NSPrincipalClass= is =LispApplication=. |
+| =sb-posix:setenv= is unknown | Keep the =eval-when= =require= at the top of =app.lisp=. |
+
+* 13. Summary
+
+| Goal                  | Action                                                                    |
+|-----------------------+---------------------------------------------------------------------------|
+| Make a widget         | =make-instance= of =ns:text-field= or =ns:button=.                        |
+| Show a widget         | =ns:add-subviews= on =(ns:content-view window)=, then =ns:window-show=.   |
+| Set look and text     | Keywords at creation, then =set...:= messages.                            |
+| Handle a click        | =set-widget-action= or =:action=. Write a Lisp function of one argument.  |
+| Change a live label   | Store the widget in a special. Call a setter inside =ns:with-event-loop=. |
+| Close a window in Sly | =quit-on-close= =nil=. Then =(converter:main)= again.                     |
+| Dump an application   | Lisp systems + =libcl-nextstep.dylib= + =Info.plist= + =toplevel=.        |

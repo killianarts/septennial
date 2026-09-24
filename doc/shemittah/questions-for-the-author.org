@@ -1,0 +1,217 @@
+#+title: Questions about the septennial reading cycle
+#+date: 2026-09-23
+#+options: toc:nil num:nil
+
+These questions are about the 175-reading table covering 28 Elul 5782 to
+6 Tishri 5790.  With the answers, we can work out the readings for years the
+table doesn't cover.  If time is short, start with 1, 2, 4 and 7.
+
+* When each round starts
+
+1. *What day does a new round of the 175 readings start?*  In your table,
+   reading 1 falls on Shabbat Shuvah, 6 Tishri, in both 5783 and 5790.  But
+   Shabbat Shuvah can fall on 3, 5, 6 or 8 Tishri depending on the year.  Does
+   the round always start on Shabbat Shuvah, always on 6 Tishri, or on
+   something else?
+
+   ANSWER: Reading 1 is on the first shabbat of Tishri.
+
+2. *What decides when the second round starts, halfway through the seven
+   years?*  Reading 1 comes back on 3 Nisan 5786, which your table marks as
+   the spring /tekufah/.  Is the halfway restart tied to the tekufah?  If so,
+   which calculation of the tekufah do you use?  Or does the second round just
+   start whenever the first one ends?
+
+   ANSWER: Reading 1 is read on the first shabbat of Nisan in the second round.
+
+3. *Why is there a break before the Nisan restart but not before the Tishri
+   one?*  The first round ends with reading 175 on 4 Adar 5786.  Then come
+   three Shabbatot (Zachor, Parah, HaChodesh) before reading 1 on 3 Nisan.  The
+   second round ends on 28 Elul 5789, and the next round starts the very next
+   Shabbat.
+
+   ANSWER: Because there are three shabbatot with special readings. Those
+   readings are special festival readings.
+
+* When a holiday falls on Shabbat
+
+4. *When a holiday or special Shabbat replaces the regular reading, what
+   happens to the readings after it?*  In the first round, your sheet leaves
+   the date blank for readings 20, 23, 27 and 32.  Only reading 20 falls on a
+   holiday Shabbat: Shabbat Shekalim (27 Shevat 5783) comes between readings
+   19 and 21.  The other three are missing on ordinary Shabbatot a week after
+   a holiday:
+   - Reading 23: after Shabbat HaChodesh (25 Adar), reading 22 is on 3 Nisan
+     and reading 24 on 10 Nisan.
+   - Reading 27: after Rosh Chodesh Iyar (1 Iyar), reading 26 is on 8 Iyar
+     and reading 28 on 15 Iyar.
+   - Reading 32: after the second day of Shavuot (7 Sivan), reading 31 is on
+     14 Sivan and reading 33 on 21 Sivan.
+   It looks as if a holiday pushes the readings back, and then one reading is
+   left out to catch up.  Is that right?  And is the left-out reading skipped,
+   or read together with the one before or after it?
+
+   ANSWER: Those readings are combined with the previous reading. In the first
+   round, readings 19 and 20 are combined, but in the second round, they are
+   split. See: https://www.betemunah.org/bimodal.html for an HTML representation
+   of the chart.
+   
+   Any readings that are replaced with festival readings are pushed back and
+   read the following shabbat.
+
+5. *On those Shabbatot, is the regular reading replaced completely, or is it
+   still read with only the haftarah changed?*
+
+   ANSWER: Any readings that are replaced with festival readings are pushed back and
+   read the following shabbat.
+
+* Leap years
+
+6. *How does the cycle handle a leap year?*  A leap year has four or five
+   extra Shabbatot.  Does the round take longer, are some readings doubled up,
+   or do the Tishri and Nisan restarts simply reset everything?
+
+   ANSWER: 
+
+   In a normal year, in the first round of the septennial cycle, reading 21 is
+   followed by four or five special festival readings for those extra shabbatot. Those
+   special festival readings don't exist in the second round, the normal
+   readings simply continue: there are no special readings between Elul 2 and 9.
+
+   As a result, readings in the first round are *doubled-up*: readings 22 and 23
+   are combined in order to bring the readings back in-sync with the readings in Tishri
+
+   The goal is to keep the readings of the first six months of the year in-sync
+   with the readings of the second half of the year. That is done on a
+   month-by-month basis. When there are festival readings that delay normal
+   readings, when necessary, and when the normal readings resume, they are *doubled-up*.
+
+   On the chart at http://betemunah.org/bimodal.html, there is an example of a
+   leap year and how it is handled: readings 66-69 demonstrate how a leap year
+   is handled. Ask me questions for clarification if necessary.
+
+
+* Entries in the table to check
+
+1. *These 14 readings never appear in either round: 128, 130, 132, 134,
+   136, 146, 148, 150, 152, 154, 156, 158, 160 and 164.*  Are they read
+   together with the reading before them, read on their own, or left out on
+   purpose?  If they're combined, which readings go together?
+
+   ANSWER: Those readings are combined with the previous readings: 127 and 128
+   are read together on the same shabbat. The same is true for all of the other
+   readings. That is only true of the years in the chart--there will be some
+   variation from year to year.
+
+   This "doubling up" is necessary because of the following:
+
+   1. There are always 175 readings in a septennial cycle.
+
+   2. There are never 175 shabbatot in a septennial cycle.
+
+      As a result, readings are combined to keep the beginning of the cycle
+      (Tishri in the first round, Nisan in the second round) and the end of the
+      cycle (Adar in the first round and Elul in the second round) "on time".
+
+      Those readings are combined there because there are no festivals,
+      providing flexibility to combine readings.
+   
+
+8. *These 11 Shabbatot have no reading listed.  What is read on each?*
+   - Rosh Hashana on Shabbat: 1 Tishri 5784, 1 Tishri 5787
+   - Shabbat Chanukah: 26 Kislev 5784, 27 Kislev 5785, 25 Kislev 5788,
+     28 Kislev 5789
+   - Chol hamoed Pesach: 17 Nisan 5783
+   - Ordinary Shabbatot: 28 Sivan 5783, 5 Tammuz 5783, 7 Tammuz 5784,
+     28 Sivan 5786
+
+     ANSWER: Special festival readings may not be explicitly listed in the CSV
+     file. See https://www.betemunah.org/bimodal.html for a complete listing.
+
+     That listing includes those ordinary shabbatot readings.
+     
+9. *These five readings are dated on weekdays.  What dates did you mean?*
+   - Readings 57, 102 and 125 are all on 25 Kislev 5783, a Monday.
+   - Reading 115 is on 4 Tishri 5789, a Sunday.
+   - Reading 143 is on 14 Nisan 5789, a Thursday.
+
+ANSWER: If they are not festival readings, you can ignore them. Consider it
+"meta data".
+
+* General
+
+10. *Does the table follow the Israel holiday calendar or the diaspora
+    one?*  The two differ whenever a second day of yom tov falls on Shabbat.
+
+    ANSWER: Diaspora.
+
+11. *Your spreadsheet has two side-by-side sets of columns, marked 1 and 2.
+    Does it matter which set a reading is in, or is that just the layout?*
+
+    ANSWER: I don't see columns 1 and 2 in the CSV file. Could you give me some
+    more detail about what you are asking about?
+
+    RESOLVED: The columns are "Date 1st 3½ Year Cycle" and "Date 2nd 3½ Year
+    Cycle".  They are the two rounds, so no further answer is needed.
+
+12. *Did you calculate the table from rules or put it together by hand?  Do
+    you have tables from before 5782 that we could check our results against?*
+
+    ANSWER: Calculations were done by hand.
+
+    Look at https://www.betemunah.org/bimodal.html. To calculate readings for
+    the next septennial cycle, the author simply replaces the dates for the
+    shabbatot with the correct dates for the next septennial cycle.
+
+
+* Follow-up questions
+
+13. *If Rosh Hashana falls on Shabbat, does reading 1 move to 8 Tishri?  And if
+    1 Nisan is Shabbat HaChodesh, does reading 1 move to 8 Nisan?*  The chart
+    has no example of either.
+
+    ANSWER: Correct: Reading 1 (Gen. 2:4 – 3:21) is on the first Shabbat of
+    Tishri.
+
+14. *Is reading 175 (Genesis 1:1 – 2:3) always on the last ordinary Shabbat
+    before the next round?*  In the chart it is on 4 Adar 5786, just before
+    Shabbat Zachor, and on 28 Elul 5789.
+
+    ANSWER: Yes.
+
+15. *Is there a rule for which readings get combined?*  Usually it's the week
+    after a festival (22+23, 26+27, 31+32), but 19+20 come the week before
+    Shabbat Shekalim.
+
+    ANSWER: Readings are combined not only the week following a festival.
+    They are also combined to fit the 175 readings into a septennial cycle
+    with fewer than 175 Shabbatot.  The rule is: for festivals, combine
+    following the festival.  Otherwise, follow the chart.
+
+16. *Should each reading fall in the same month every cycle?*  If there's a
+    fixed target month for each reading, the chart's months could serve as
+    checkpoints.
+
+    ANSWER: Generally, yes.  Leap years can complicate matters, but a reading
+    should generally be in the same month of the first or second round in
+    every cycle.
+
+17. *Will you publish a chart for the next cycle, starting in 5790?*
+
+    ANSWER: To be checked with the author another time.
+
+18. *Is there meant to be a Shabbat Shekalim in 5788?*  By the usual rule
+    it falls on 29 Shevat 5788, the Shabbat before Rosh Chodesh Adar.  The
+    chart reads sedarim 88 and 89 there instead, and 5788 is the only year
+    in the chart without a Shabbat Shekalim.  The chart builder puts
+    Shekalim there, which moves sedarim 86-89 a week earlier.
+
+    ANSWER:
+
+* ANSWER: References
+
+Here are some additional references to help understand the cycle:
+
+For festival readings, read: https://betemunah.org/festivals.html
+
+For an example chart with the readings that includes a leap year, read: https://betemunah.org/bimodal.html

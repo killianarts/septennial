@@ -1,0 +1,21 @@
+.controls .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.controls .seg button { border: 0; border-radius: 0; }
+.controls .seg button[aria-pressed=true] { background: var(--fg); color: var(--bg); }
+#stage.cal { display: block; overflow-x: auto; }
+.cal .group { margin: 0 0 22px; }
+.cal .group h2 { font: 600 1.15rem Georgia, 'Times New Roman', serif; margin: 0 0 4px; }
+.cal .group h2 a { color: var(--seder); }
+.cal .group h2 small { font: 400 .8rem system-ui, sans-serif; color: var(--muted); margin-left: 8px; }
+.cal svg { display: block; overflow: visible; }
+.cal .mname { fill: var(--muted); font: 600 10px system-ui, sans-serif; letter-spacing: .04em; }
+.cal .rlabel { fill: var(--fg); font: 600 12px system-ui, sans-serif; }
+.cal .rsub { fill: var(--muted); font: 10px system-ui, sans-serif; }
+.d { fill: var(--tag); cursor: pointer; }
+.d.sat { fill: var(--line); }
+.d.seder { fill: var(--seder); } .d.pair { fill: var(--pair); } .d.festival { fill: var(--fest); }
+.d.weekday { fill: var(--bg); stroke: var(--weekday); }
+body.no-weekdays .d.weekday { fill: var(--tag); stroke: none; }
+.d-text { fill: var(--bg); font-weight: 700; font-family: system-ui, sans-serif; pointer-events: none; }
+#stage.focus .d:not(.hot) { opacity: .25; }
+.d.hot { stroke: var(--fg); stroke-width: 1.5; }
+.cal .none { fill: var(--muted); font: italic 10px system-ui, sans-serif; }

@@ -1,0 +1,594 @@
+#+TITLE: Getting started with native macOS app development
+#+OPTIONS: toc:3 num:3
+
+This note is a companion to =TUTORIAL.org=.
+The tutorial is a procedure.
+This file is background: how macOS apps are put together, why the sample
+application looks the way it does, and where to read more.
+
+The sample in =practice/window= is a small AppKit application written in
+Common Lisp.
+It shows one window.
+macOS does not care that the language is Lisp.
+It cares that there is a process, a bundle, an =Info.plist=, and an event loop.
+
+* 1. What a native macOS app is
+
+A native macOS application is a process that uses system frameworks to
+draw windows and handle input.
+
+On the Mac, the usual GUI framework is *AppKit* (part of Cocoa).
+AppKit gives you:
+
+- =NSApplication= — one object for the whole app
+- =NSWindow= — a window with a title bar, close, miniaturize, zoom
+- =NSMenu= — the menu bar
+- Events — mouse, keyboard, redraw, quit
+
+Finder, Mail, and System Settings are AppKit apps.
+The sample is the same kind of program, with a Lisp process driving AppKit
+through cl-nextstep.
+
+A command-line Lisp session is different.
+It runs some forms and then waits at a REPL, or it exits.
+A GUI app must *stay running* and wait for the user.
+That wait is the event loop (section 4).
+
+Read:
+
+- [[https://developer.apple.com/documentation/appkit][AppKit]]
+- [[https://developer.apple.com/documentation/appkit/nsapplication][NSApplication]]
+- [[https://developer.apple.com/documentation/appkit/nswindow][NSWindow]]
+- [[https://developer.apple.com/design/human-interface-guidelines/windows][Human Interface Guidelines: Windows]]
+- [[https://developer.apple.com/design/human-interface-guidelines/the-menu-bar][Human Interface Guidelines: The menu bar]]
+
+* 2. Why macOS uses application bundles
+
+On many systems, “an app” is one executable file.
+On macOS, Finder treats a *directory* whose name ends in =.app= as one app.
+That directory is an *application bundle*.
+
+The bundle exists so the system can find, in one place:
+
+- the executable
+- metadata (=Info.plist=)
+- icons and other files
+- extra libraries that belong to the app
+
+If you run a raw binary from a terminal, macOS often treats it as a
+command-line tool.
+The Dock icon may be generic.
+The menu bar may show =sbcl= instead of your app name.
+Setting =CFProcessPath= (section 6) and wrapping the binary in a bundle
+are the usual fixes.
+
+Apple’s layout rules for a Mac app:
+
+#+begin_example
+MyApp.app/
+  Contents/
+    Info.plist              required metadata
+    MacOS/                  main executable
+    Resources/              icons, images, data
+    Frameworks/             optional shared libraries
+    PlugIns/                optional plugins
+#+end_example
+
+=Info.plist= must sit at =Contents/Info.plist=.
+The main executable must sit in =Contents/MacOS/=.
+Resources go in =Contents/Resources/=.
+
+The sample bundle is:
+
+#+begin_example
+Window.app/
+  Contents/
+    Info.plist
+    MacOS/
+      Window                    SBCL executable
+      libcl-nextstep.dylib      AppKit helper library
+    Resources/                  empty in this sample
+#+end_example
+
+Read:
+
+- [[https://developer.apple.com/documentation/bundleresources/placing-content-in-a-bundle][Placing content in a bundle]]
+- [[https://developer.apple.com/library/archive/documentation/CoreFoundation/Conceptual/CFBundles/BundleTypes/BundleTypes.html][Bundle Programming Guide (archive): bundle types]]
+- [[https://developer.apple.com/documentation/foundation/bundle][Foundation: Bundle]]
+
+* 3. Info.plist
+
+=Info.plist= is a property list: a dictionary of keys and values.
+The file name is case-sensitive.
+macOS reads it *before* your code runs, so the system can:
+
+- show the right name and icon in Finder and the Dock
+- know which file inside =MacOS/= to start
+- know the bundle identifier
+- know the principal class for Cocoa
+
+You can inspect a plist with:
+
+#+begin_src sh
+plutil -p Window.app/Contents/Info.plist
+#+end_src
+
+** 3.1 Keys used by the sample
+
+The sample =Info.plist= is small on purpose.
+
+| Key                             | Type    | What it does in this app                                                                                                 |
+|---------------------------------+---------+--------------------------------------------------------------------------------------------------------------------------|
+| =CFBundleExecutable=            | string  | Name of the file in =Contents/MacOS/= to start: =Window=. If the user renames =Window.app=, macOS still finds this file. |
+| =CFBundleIdentifier=            | string  | Unique id, reverse-DNS style: =local.practice.window=. Preferences, Launch Services, and code signing use it.            |
+| =CFBundleName=                  | string  | Short name shown in the menu bar (the app menu).                                                                         |
+| =CFBundlePackageType=           | string  | =APPL= means “application”.                                                                                              |
+| =CFBundleShortVersionString=    | string  | User-visible version, e.g. =0.1.0=.                                                                                      |
+| =CFBundleVersion=               | string  | Build number. Can be an integer string.                                                                                  |
+| =CFBundleDevelopmentRegion=     | string  | Development language, e.g. =en=.                                                                                         |
+| =CFBundleInfoDictionaryVersion= | string  | Plist format version. Use =6.0=.                                                                                         |
+| =LSMinimumSystemVersion=        | string  | Oldest macOS you claim to support, e.g. =11.0=.                                                                          |
+| =NSHighResolutionCapable=       | boolean | =true= means the app is Retina-aware. Without it, the window can look blurry.                                            |
+| =NSPrincipalClass=              | string  | Cocoa class for the application object. The sample uses =LispApplication=, which cl-nextstep defines.                    |
+
+** 3.2 Other keys you will meet soon
+
+You do not need these for a blank window.
+You will want them as the app grows.
+
+| Key                                     | Typical use                                                                                                       |
+|-----------------------------------------+-------------------------------------------------------------------------------------------------------------------|
+| =CFBundleDisplayName=                   | Name under the icon in Finder. Can differ from =CFBundleName=.                                                    |
+| =CFBundleIconFile= / =CFBundleIconName= | App icon in =Resources/= (an =.icns= file, or an asset catalog name).                                             |
+| =CFBundleDocumentTypes=                 | File types the app can open. Finder uses this for double-click and Open With.                                     |
+| =CFBundleURLTypes=                      | URL schemes the app handles, e.g. =myapp://=.                                                                     |
+| =NSHumanReadableCopyright=              | Copyright string in Get Info.                                                                                     |
+| =LSApplicationCategoryType=             | App Store category.                                                                                               |
+| =LSUIElement=                           | =true= hides the Dock icon (agent / menu-bar extra). Leave this off for a normal app.                             |
+| =LSBackgroundOnly=                      | Background-only process. Not for a windowed app.                                                                  |
+| =NSMainNibFile=                         | Main Interface Builder nib. Xcode apps often use this. The Lisp sample builds the menu in code, so it has no nib. |
+| =NSAppSleepDisabled=                    | Disables App Nap. Rarely needed.                                                                                  |
+| =LSEnvironment=                         | Extra environment variables at launch.                                                                            |
+
+Apple documents every key in the Information Property List collection.
+Start there, then follow one key’s page for type and meaning.
+
+Read:
+
+- [[https://developer.apple.com/documentation/bundleresources/information-property-list][Information Property List]] (current key catalog)
+- [[https://developer.apple.com/documentation/bundleresources/managing-your-app-s-information-property-list][Managing your app’s information property list values]]
+- [[https://developer.apple.com/documentation/bundleresources/bundle-configuration][Bundle configuration]] (name, type, version)
+- [[https://developer.apple.com/documentation/bundleresources/app-execution][App execution]] (launch, =NSPrincipalClass=, =CFBundleExecutable=)
+- [[https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleexecutable][CFBundleExecutable]]
+- [[https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleidentifier][CFBundleIdentifier]]
+- [[https://developer.apple.com/documentation/bundleresources/information-property-list/nsprincipalclass][NSPrincipalClass]]
+- [[https://developer.apple.com/documentation/bundleresources/information-property-list/nshighresolutioncapable][NSHighResolutionCapable]]
+- [[https://developer.apple.com/documentation/bundleresources/information-property-list/lsuielement][LSUIElement]]
+- [[https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Introduction/Introduction.html][Info.plist Key Reference (archive)]] — still the best *list* of older keys
+- [[https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html][Core Foundation keys (archive)]]
+- [[https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/LaunchServicesKeys.html][Launch Services keys (archive)]]
+- [[https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CocoaKeys.html][Cocoa keys (archive)]]
+
+* 4. The application object and the event loop
+
+Every AppKit app has one application object.
+In Objective-C that object is an =NSApplication= (the global is =NSApp=).
+A typical C or Objective-C =main= does this:
+
+1. =[NSApplication sharedApplication]= — get (or create) the singleton
+2. Set a *delegate* — an object that receives “app launched”, “app will quit”, …
+3. Build windows and menus
+4. =[NSApp run]= — this call *does not return* until the app quits
+
+=[NSApp run]= is the event loop.
+The system puts mouse clicks, key presses, and timer events on a queue.
+The loop takes the next event and sends it to the right window or menu.
+
+If you create a window and return from =main= without =run=, the process
+exits and the window vanishes.
+
+macOS requires the event loop to run on the *main thread* (the first
+thread of the process).
+GUI calls from other threads are unsafe.
+
+The rest of this section is what a *Lisp* app does for those four steps.
+cl-nextstep’s =ns:start-event-loop= is the whole sequence, not only step 4.
+
+** 4.1 Do we send =sharedApplication= to =NSApplication=?
+
+Yes, with one substitution: the class is =LispApplication=, not
+=NSApplication=.
+
+=LispApplication= is an Objective-C subclass of =NSApplication= defined
+in =libcl-nextstep.dylib=.
+=Info.plist= names it as =NSPrincipalClass=, so Cocoa instantiates that
+subclass instead of a plain =NSApplication=.
+
+=sharedApplication= is a *class* message.
+It returns the one application object for the process, creating it if
+needed.
+cl-nextstep does this inside =start-event-loop=:
+
+#+begin_src lisp
+(objc "LispApplication" "sharedApplication" :pointer)
+#+end_src
+
+That is =[LispApplication sharedApplication]=.
+You rarely send it yourself.
+Widget target/action and =ns:quit= use the same call so they talk to
+that singleton.
+
+Do not send =sharedApplication= to =NSApplication= in this stack.
+You would get a different class than the one with Lisp callbacks.
+
+** 4.2 Do we set a delegate?
+
+Yes.
+The application object is *its own* delegate.
+
+A delegate is not a subclass requirement.
+It is an object that implements =NSApplicationDelegate= methods.
+Xcode apps often use a separate =AppDelegate= class.
+cl-nextstep puts the protocol on =LispApplication= and then:
+
+#+begin_src lisp
+(objc ns-app "setDelegate:" :pointer ns-app)
+#+end_src
+
+So =[nsApp setDelegate:nsApp]=.
+
+Before that, Lisp installs C callbacks the Objective-C side will call:
+
+#+begin_src lisp
+(objc ns-app "setLispDelegateCallback:" :pointer (cffi:callback app-delegate-callback))
+(objc ns-app "setLispWidgetCallback:" :pointer (cffi:callback app-widget-callback))
+#+end_src
+
+On the C side, =applicationDidFinishLaunching:= calls the delegate
+callback with id =0=.
+=applicationWillTerminate:= uses id =2=.
+The Lisp function =app-delegate-callback= maps those ids:
+
+| Id | AppKit event                     | Lisp                                       |
+|----+----------------------------------+--------------------------------------------|
+|  0 | =applicationDidFinishLaunching:= | run every function on =ns:*startup-hooks*= |
+|  1 | (quit-related close of windows)  | =performClose:= on each window             |
+|  2 | =applicationWillTerminate:=      | run the Lisp implementation’s exit hooks   |
+
+You do not write an =AppDelegate= class.
+You push functions onto =ns:*startup-hooks*= *before* =start-event-loop=.
+That is the Lisp equivalent of putting window setup in
+=applicationDidFinishLaunching:=.
+
+Windows also have a delegate.
+=ns:window= sets the window as *its own* delegate so close events reach
+=:close-fn=.
+Same pattern: one native object, Lisp callback, no separate delegate
+class.
+
+** 4.3 What =start-event-loop= actually does
+
+On the main thread it:
+
+1. Makes an =NSAutoreleasePool=
+2. Sends =sharedApplication= to =LispApplication=
+3. Calls =enable-foreground= (=activateIgnoringOtherApps:=) so the app
+   comes to the front
+4. Installs the Lisp delegate and widget callbacks
+5. Sets the app as its own delegate
+6. Builds the default menu bar (section 4.5)
+7. Sends =run= — the event loop, does not return until quit
+
+The sample =main= therefore does *not* call =sharedApplication=,
+=setDelegate:=, or =run= itself.
+It registers a startup hook, then calls =ns:start-event-loop=.
+
+#+begin_src lisp
+(setf ns:*startup-hooks*
+      (append ns:*startup-hooks* (list #'open-it)))
+(ns:start-event-loop)
+#+end_src
+
+If the loop is already running (a second window from a REPL), it only
+does:
+
+#+begin_src lisp
+(ns:with-event-loop ()
+  (open-it))
+#+end_src
+
+=with-event-loop= runs the body on the AppKit thread.
+Use it for any widget or window change from Sly.
+
+** 4.4 How we build windows
+
+There is no nib or storyboard.
+You make windows in Lisp after the app is ready (from a startup hook,
+or later via =with-event-loop=).
+
+#+begin_src lisp
+(let ((win (make-instance 'ns:window
+                          :title "Converter"
+                          :w 420 :h 160
+                          :resizable nil
+                          :close-fn #'ns:quit)))
+  (ns:add-subviews (ns:content-view win) label field button)
+  (ns:objc win "center")
+  (ns:window-show win)
+  win)
+#+end_src
+
+| Piece | What it is |
+|-------+------------|
+| =make-instance 'ns:window= | Allocates a =LispWindow= (=NSWindow= subclass) |
+| =:w= =:h= | Size of the *content* rectangle, not including the title bar |
+| =:close-fn= | Lisp function when the user closes the window |
+| =ns:content-view= | The interior =NSView=; widgets are subviews of this, not of the window object |
+| =ns:add-subviews= | =[superview addSubview:]= for each widget |
+| =ns:window-show= | =makeKeyAndOrderFront:= |
+
+Widgets are =make-instance= of =ns:text-field=, =ns:button=, =ns:slider=,
+or a raw =ns:alloc= / =ns:objc= for classes cl-nextstep does not wrap.
+Clicks go through target/action: the target is the =LispApplication=
+singleton, the action is =lispWidgetHandle:=, and Lisp looks up the
+sender in =ns:*widget-id-map*=.
+
+The empty-window sample only makes the window and shows it.
+The converter also adds subviews and actions.
+Both still go through the same application object and event loop.
+
+** 4.5 How we build menus
+
+cl-nextstep builds a *default* menu bar inside =start-event-loop=,
+before =run=.
+You do not call that function from app code; it always runs.
+
+The bar is an =NSMenu= set as the app’s main menu
+(=[nsApp setMainMenu:menubar]=).
+It has two top-level items:
+
+1. *Application menu* (title is the process name) — one item, *Quit*,
+   action =terminate:=, key =q= (Cmd-Q).
+2. *Edit* — *Hide* (=hide:=, Cmd-H), *Close* (=performClose:=, Cmd-W),
+   *ToggleFullscreen* (Cmd-F).
+
+Each item is an =NSMenuItem= with a title, a selector, and a key
+equivalent.
+The Lisp helper (internal to cl-nextstep) looks like:
+
+#+begin_src lisp
+(objc (alloc "NSMenuItem")
+      "initWithTitle:action:keyEquivalent:"
+      :pointer title-nsstring
+      :pointer (sel "terminate:")
+      :pointer key-nsstring
+      :pointer)
+#+end_src
+
+Then =[menu addItem:item]= and =[item setSubmenu:submenu]=.
+
+There is no File / Window / Help menu yet, and no first-class
+=ns:menu= class.
+To add menus, send the same AppKit messages with =ns:objc=:
+
+1. =alloc= / =initWithTitle:= an =NSMenu=
+2. =alloc= / =initWithTitle:action:keyEquivalent:= each =NSMenuItem=
+3. =addItem:= on the menu
+4. =setSubmenu:= on a top-level item, or =addItem:= on
+   =[nsApp mainMenu]=
+
+Set the item’s target if the selector is a method you added on
+=LispApplication= (same pattern as =lispWidgetHandle:=).
+Selectors such as =terminate:=, =hide:=, and =performClose:= are
+standard AppKit methods; the first responder or the application
+object already implements them.
+
+Xcode would load menus from a nib named in =NSMainNibFile=.
+These samples have no nib.
+The menu bar is code, built once when the event loop starts.
+
+Read:
+
+- [[https://developer.apple.com/documentation/appkit/nsapplication][NSApplication]]
+- [[https://developer.apple.com/documentation/appkit/nsapplication/shared(:)][NSApplication.shared]] (=sharedApplication=)
+- [[https://developer.apple.com/documentation/appkit/nsapplication/run()][NSApplication.run()]]
+- [[https://developer.apple.com/documentation/appkit/nsapplication/setdelegate(_:)][setDelegate]]
+- [[https://developer.apple.com/documentation/appkit/nsapplicationdelegate][NSApplicationDelegate]]
+- [[https://developer.apple.com/documentation/appkit/nsapplicationdelegate/applicationdidfinishlaunching(_:)][applicationDidFinishLaunching]]
+- [[https://developer.apple.com/documentation/appkit/nsapplicationmain][NSApplicationMain]] (what Xcode apps call from =main=)
+- [[https://developer.apple.com/documentation/appkit/nswindow][NSWindow]]
+- [[https://developer.apple.com/documentation/appkit/nsmenu][NSMenu]]
+- [[https://developer.apple.com/documentation/appkit/nsmenuitem][NSMenuItem]]
+- [[https://developer.apple.com/documentation/appkit/nsapplication/mainmenu][mainMenu]]
+- [[https://developer.apple.com/design/human-interface-guidelines/the-menu-bar][HIG: The menu bar]]
+- [[https://developer.apple.com/design/human-interface-guidelines/menus][HIG: Menus]]
+
+* 5. Shared libraries
+
+Lisp cannot call Objective-C as if it were Lisp.
+A *foreign function interface* (CFFI) lets Lisp call C.
+
+Some AppKit work is still awkward from C:
+
+- pass a rectangle by value
+- define a subclass of =NSWindow= or =NSApplication=
+- receive a callback when the window closes
+
+cl-nextstep puts that work in Objective-C and compiles it to
+=libcl-nextstep.dylib=.
+The Lisp process loads the library.
+Then it can use =LispWindow= and =LispApplication=.
+
+=.dylib= is macOS’s name for a dynamically loaded library.
+Windows uses =.dll=.
+Linux uses =.so=.
+Same idea: extra machine code loaded into the process at runtime.
+
+The sample copies the dylib into =Contents/MacOS/= next to the
+executable so the dumped app does not depend on your development tree.
+
+Read:
+
+- [[https://developer.apple.com/library/archive/documentation/DeveloperTools/Conceptual/DynamicLibraries/000-Introduction/Introduction.html][Dynamic Library Programming Topics (archive)]]
+- man page: =man dyld=
+
+* 6. Launch Services and CFProcessPath
+
+*Launch Services* is the macOS subsystem that:
+
+- starts apps
+- matches file types to apps
+- knows bundle identifiers
+
+When the user double-clicks =Window.app=, Launch Services reads
+=Info.plist=, starts =Contents/MacOS/Window=, and associates the
+process with that bundle.
+
+When you start SBCL from a terminal, Launch Services has no bundle.
+The process looks like a tool.
+
+=CFProcessPath= is an environment variable Launch Services uses to
+find the application for a process.
+It is not in the public Info.plist key list.
+Setting it to the path of the executable inside the bundle is a
+known way to make a non-standard launcher (here, SBCL) look like
+that app.
+
+The sample’s =toplevel= does:
+
+#+begin_src lisp
+(sb-posix:setenv "CFProcessPath" (uiop:native-namestring exe) 1)
+#+end_src
+
+=sb-posix= is required because ANSI Common Lisp has no =setenv=.
+
+=NSApplication= also has an activation policy
+(=regular=, =accessory=, =prohibited=).
+A normal windowed app uses =regular= so it appears in the Dock.
+cl-nextstep’s =enable-foreground= asks the app to come to the front.
+
+Read:
+
+- [[https://developer.apple.com/documentation/coreservices/launch_services][Launch Services]]
+- [[https://developer.apple.com/library/archive/documentation/Carbon/Conceptual/LaunchServicesConcepts/LSCIntro/LSCIntro.html][Launch Services Programming Guide (archive)]]
+- [[https://developer.apple.com/documentation/appkit/nsapplication/activationpolicy-swift.enum][NSApplication.ActivationPolicy]]
+
+* 7. Code signing
+
+macOS expects apps to be *signed*.
+
+For local testing, an *ad-hoc* signature is enough:
+
+#+begin_src sh
+codesign --force --deep -s - Window.app
+#+end_src
+
+=-s -= means “sign with no identity”.
+The sample Makefile does this after the Lisp image is written.
+
+SBCL appends the Lisp core to the Mach-O file.
+=codesign= may print =main executable failed strict validation=.
+That is a known mismatch with SBCL’s layout.
+The app can still run on your own Mac.
+
+To give the app to other people, you need:
+
+1. An Apple Developer Program membership
+2. A *Developer ID Application* certificate
+3. Sign with that identity (and usually the hardened runtime)
+4. *Notarize* the app with Apple
+5. *Staple* the notarization ticket to the bundle
+
+Without notarization, Gatekeeper may block the app on other Macs.
+
+Read:
+
+- man page: =man codesign=
+- [[https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac][Creating distribution-signed code for macOS]]
+- [[https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution][Packaging Mac software for distribution]]
+- [[https://developer.apple.com/documentation/security/resolving-common-notarization-issues][Resolving common notarization issues]]
+- [[https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements][TN3127: Inside Code Signing: Requirements]]
+
+* 8. How the sample maps onto all of this
+
+| macOS idea         | In the sample                                                 |
+|--------------------+---------------------------------------------------------------|
+| Process            | SBCL, or the dumped =Window= executable                       |
+| AppKit             | cl-nextstep (=ns:window=, =ns:start-event-loop=)              |
+| Application object | =LispApplication= in =libcl-nextstep.dylib=                   |
+| Window             | =LispWindow= / =ns:window=                                    |
+| Event loop         | =ns:start-event-loop= → =[LispApplication sharedApplication]= then =[nsApp run]= |
+| Delegate           | =LispApplication= is its own delegate; Lisp callbacks for launch / terminate |
+| “App is ready”     | =ns:*startup-hooks*= ← =applicationDidFinishLaunching:=       |
+| Menu bar           | =make-default-menubar= inside =start-event-loop= (Quit, Edit) |
+| Bundle             | =Window.app=                                                  |
+| Metadata           | =Contents/Info.plist=                                         |
+| Executable         | =Contents/MacOS/Window= (SBCL image, entry =window:toplevel=) |
+| Extra native code  | =Contents/MacOS/libcl-nextstep.dylib=                         |
+| Launch identity    | =CFProcessPath= set in =toplevel=                             |
+| Local signature    | =codesign --force --deep -s -=                                |
+
+Development cycle:
+
+1. =make run= — load Lisp, start the event loop, no bundle
+2. =make app= — write =Window.app=
+3. =open Window.app= — start it the way a user would
+
+Xcode would generate =main=, a nib or storyboard, and the plist for you.
+This sample does the same jobs in Lisp and a few files you can read.
+
+* 9. What to learn next
+
+If you extend this window into a real app, the useful order is:
+
+1. *Windows and views* — put controls in the window (=NSView=, buttons, text).
+   See [[https://developer.apple.com/documentation/appkit/nsview][NSView]] and the [[https://developer.apple.com/design/human-interface-guidelines/windows][HIG on windows]].
+2. *The menu bar* — File, Edit, Window, Help.
+   See [[https://developer.apple.com/design/human-interface-guidelines/the-menu-bar][HIG: The menu bar]].
+3. *Document types* — =CFBundleDocumentTypes= if the app opens files.
+4. *An icon* — an =.icns= in =Resources/= and =CFBundleIconFile=.
+5. *Signing and notarizing* if anyone else will run the app.
+
+Keep =TUTORIAL.org= for the exact commands for this sample.
+Keep =practice/converter/THE-BASICS-OF-MACOS-UI-DEVELOPMENT-WITH-CL-NEXTSTEP.org=
+for widgets, actions, and hot reload.
+Use Apple’s pages above when you add a key or a window feature.
+
+* 10. Reference list
+
+** Bundles and Info.plist
+
+- https://developer.apple.com/documentation/bundleresources/information-property-list
+- https://developer.apple.com/documentation/bundleresources/placing-content-in-a-bundle
+- https://developer.apple.com/documentation/bundleresources/managing-your-app-s-information-property-list
+- https://developer.apple.com/documentation/bundleresources/bundle-configuration
+- https://developer.apple.com/documentation/bundleresources/app-execution
+- https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Introduction/Introduction.html
+- https://developer.apple.com/library/archive/documentation/CoreFoundation/Conceptual/CFBundles/BundleTypes/BundleTypes.html
+
+** AppKit and the event loop
+
+- https://developer.apple.com/documentation/appkit
+- https://developer.apple.com/documentation/appkit/nsapplication
+- https://developer.apple.com/documentation/appkit/nsapplicationdelegate
+- https://developer.apple.com/documentation/appkit/nswindow
+- https://developer.apple.com/documentation/appkit/nsmenu
+- https://developer.apple.com/documentation/appkit/nsmenuitem
+
+** Human Interface Guidelines (macOS)
+
+- https://developer.apple.com/design/human-interface-guidelines/windows
+- https://developer.apple.com/design/human-interface-guidelines/the-menu-bar
+- https://developer.apple.com/design/human-interface-guidelines/menus
+- https://developer.apple.com/design/human-interface-guidelines/design-principles
+
+** Launch Services and libraries
+
+- https://developer.apple.com/documentation/coreservices/launch_services
+- https://developer.apple.com/library/archive/documentation/DeveloperTools/Conceptual/DynamicLibraries/000-Introduction/Introduction.html
+
+** Signing and distribution
+
+- https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac
+- https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution
+- https://developer.apple.com/documentation/security/resolving-common-notarization-issues

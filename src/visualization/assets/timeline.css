@@ -1,0 +1,230 @@
+:root {
+  --bg: #fbfaf7; --fg: #1d1c1a; --muted: #6b675f; --line: #dcd6ca;
+  --card: #ffffff; --tag: #efebe3;
+  --seder: #2f6fad; --pair: #7b4fb0; --fest: #b36b00;
+  --pair-bg: #f6f1fc; --fest-bg: #fdf5e6; --link: #a79f90;
+  --weekday: #23806a;
+  --when: 6.75em; --gap: 1.5em;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161513; --fg: #ece8e1; --muted: #a39e94; --line: #3a3731;
+    --card: #201f1c; --tag: #2c2a26;
+    --seder: #74aee6; --pair: #b995e6; --fest: #e5a94f;
+    --pair-bg: #251f2e; --fest-bg: #2b2418; --link: #6f695f;
+    --weekday: #5cc4a6;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+       font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+header, main { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+header { padding-top: 24px; }
+h1 { font: 600 1.7rem/1.2 Georgia, 'Times New Roman', serif; margin: 0 0 4px; }
+.sub { color: var(--muted); margin: 0 0 12px; max-width: 60em; }
+.legend, .stats { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: .85rem;
+                  color: var(--muted); margin: 0 0 8px; }
+.key::before { content: ''; display: inline-block; width: 10px; height: 10px;
+               border-radius: 50%; margin-right: 6px; background: var(--c); }
+.key.seder { --c: var(--seder); } .key.pair { --c: var(--pair); } .key.festival { --c: var(--fest); }
+.key.weekday { --c: var(--weekday); }
+.key.weekday::before { background: none; box-shadow: inset 0 0 0 2px var(--c); }
+.toggle { display: inline-flex; align-items: center; gap: 5px; color: var(--fg); cursor: pointer; }
+.toggle input { margin: 0; accent-color: var(--weekday); }
+body.no-weekdays .entry.weekday { display: none; }
+
+/* The calendar: a grid per month, Shabbat last and shaded. */
+main.calendar { max-width: 1180px; }
+h2.cal-year { font: 600 1.4rem Georgia, 'Times New Roman', serif; margin: 30px 0 0;
+              scroll-margin-top: 48px; }
+h2.cal-year small { font: 400 .85rem system-ui, sans-serif; color: var(--muted); margin-left: 8px; }
+.cal-month { margin: 16px 0 10px; }
+.cal-month h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0 0 6px;
+                font: 600 1.1rem Georgia, 'Times New Roman', serif; }
+.cal-month h3 small { font: 400 .8rem system-ui, sans-serif; color: var(--muted); }
+.cal-month h3 .round { margin-left: auto; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.cal-grid .dow { font-size: .7rem; font-weight: 700; color: var(--muted); text-transform: uppercase;
+                 letter-spacing: .06em; padding: 0 6px 2px; overflow: hidden; text-overflow: ellipsis; }
+.day { --c: var(--line); min-height: 6.2em; min-width: 0; padding: 4px 6px;
+       background: var(--card); border: 1px solid var(--line); border-radius: 6px;
+       font-size: .74rem; line-height: 1.3; overflow-wrap: anywhere; }
+.day.sat { background: var(--tag); }
+.day { scroll-margin-top: 56px; }
+.day:target { outline: 3px solid var(--fg); outline-offset: 1px; }
+.day.seder { --c: var(--seder); } .day.pair { --c: var(--pair); background: var(--pair-bg); }
+.day.festival { --c: var(--fest); background: var(--fest-bg); }
+.day.weekday { --c: var(--weekday); border-style: dashed; border-color: var(--weekday); }
+.day[role=button] { border-left: 3px solid var(--c); cursor: pointer; }
+.day[role=button]:hover { border-color: var(--c); }
+.day[role=button]:focus-visible { outline: 2px solid var(--c); outline-offset: 1px; }
+.day .hd { display: block; font-weight: 700; font-size: .95rem; line-height: 1.1; }
+.day .gd { display: block; color: var(--muted); font-size: .68rem; }
+.day .reading { margin-top: 4px; }
+.day .num { min-width: 0; }
+.day .fname { font-weight: 700; color: var(--c); }
+.day .ref { font-weight: 400; }
+.day .tags { margin-top: 3px; }
+.day .tags span { font-size: .64rem; padding: 0 6px; }
+body.no-weekdays .day.weekday { --c: var(--line); border: 1px solid var(--line); cursor: default; }
+body.no-weekdays .day.weekday .reading { display: none; }
+@media (max-width: 760px) {
+  .cal-grid { gap: 2px; }
+  .cal-grid .dow { padding: 0 2px 2px; font-size: .6rem; letter-spacing: 0; }
+  .day { min-height: 4.4em; padding: 2px 3px; font-size: .64rem; border-radius: 4px; }
+  .day[role=button] { border-left-width: 2px; }
+  .day .hd { font-size: .82rem; }
+  .day .gd { font-size: .58rem; }
+  .day { overflow: hidden; overflow-wrap: normal; }
+  .day .ref, .day .tags { display: none; }
+  .day .fname { font-weight: 600; font-size: .56rem; line-height: 1.2; hyphens: auto; }
+  .cal-grid .dow { font-size: 0; }
+  .cal-grid .dow::after { content: attr(data-short); font-size: .6rem; }
+}
+.views a, nav a { color: var(--fg); font-weight: 600; }
+.views .pick { margin-left: 14px; color: var(--muted); font-size: .9rem; }
+.views select { font: inherit; color: var(--fg); background: var(--card);
+                border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; }
+nav.bar { position: sticky; top: 0; z-index: 5; background: var(--bg);
+          border-bottom: 1px solid var(--line); }
+nav.bar > div { max-width: 1180px; margin: 0 auto; padding: 8px 16px;
+                display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .9rem; }
+nav.bar a { text-decoration: none; }
+main { padding-bottom: 48px; }
+
+ol.timeline { list-style: none; margin: 0; padding: 0; position: relative; }
+ol.timeline::before { content: ''; position: absolute; top: 0; bottom: 0;
+                      left: calc(var(--when) + var(--gap) / 2 - 1px); width: 2px;
+                      background: var(--line); }
+.entry { display: grid; grid-template-columns: var(--when) 1fr; column-gap: var(--gap);
+         padding: 3px 0; position: relative; }
+.entry::before { content: ''; position: absolute; top: 11px; width: 12px; height: 12px;
+                 left: calc(var(--when) + var(--gap) / 2 - 6px); border-radius: 50%;
+                 background: var(--c); box-shadow: 0 0 0 3px var(--bg); }
+.entry.seder { --c: var(--seder); } .entry.pair { --c: var(--pair); } .entry.festival { --c: var(--fest); }
+/* A weekday festival moves no seder: a hollow dot, and a light dashed card
+   set in from the Shabbat cards. */
+.entry.weekday { --c: var(--weekday); padding: 1px 0; font-size: .86rem; }
+.entry.weekday::before { top: 9px; width: 10px; height: 10px;
+  left: calc(var(--when) + var(--gap) / 2 - 5px);
+  background: var(--bg); box-shadow: inset 0 0 0 2px var(--c), 0 0 0 3px var(--bg); }
+.entry.weekday .when { padding-top: 3px; }
+.entry.weekday .when .hd { font-weight: 500; }
+.entry.weekday .when small { color: var(--c); font-weight: 600; font-size: .72rem;
+  text-transform: uppercase; letter-spacing: .04em; }
+.entry.weekday .card { background: transparent; border: 1px dashed var(--c);
+  border-left: 3px solid var(--c); padding: 2px 10px; margin-left: 1.25em;
+  align-self: start; }
+.when { text-align: right; padding-top: 5px; line-height: 1.25; }
+.when .hd { display: block; font-weight: 600; font-size: .88rem; }
+.when .gd { display: block; color: var(--muted); font-size: .75rem; }
+.card { background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--c);
+        border-radius: 6px; padding: 5px 10px; min-width: 0; }
+.entry.pair .card { background: var(--pair-bg); }
+.card[role=button] { cursor: pointer; }
+.card[role=button]:hover { border-color: var(--c); }
+.card[role=button]:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+
+dialog#readings { width: min(44rem, calc(100% - 32px)); max-height: calc(100% - 48px);
+  padding: 0; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--card); color: var(--fg); box-shadow: 0 12px 40px rgb(0 0 0 / .35); }
+dialog#readings::backdrop { background: rgb(0 0 0 / .5); }
+dialog#readings > header { position: sticky; top: 0; display: flex; align-items: flex-start;
+  gap: 12px; padding: 14px 18px 10px; margin: 0; max-width: none;
+  background: var(--card); border-bottom: 1px solid var(--line); }
+dialog#readings > header div { flex: 1; }
+dialog#readings > header h2 { margin: 0; font: 600 1.25rem/1.25 Georgia, 'Times New Roman', serif; }
+dialog#readings > header p { margin: 2px 0 0; color: var(--muted); font-size: .85rem; }
+dialog#readings .close { border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+  border-radius: 6px; font-size: 1.1rem; line-height: 1; padding: 4px 9px; cursor: pointer; }
+dialog#readings .body { padding: 6px 18px 18px; }
+dialog#readings section + section { border-top: 1px solid var(--line); margin-top: 8px; }
+dialog#readings h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+  margin: 12px 0 6px; font-size: 1.05rem; }
+dialog#readings h3 .num { color: var(--seder); }
+dialog#readings h3 .fest { color: var(--fest); }
+dialog#readings h3 .fest.weekday { color: var(--weekday); }
+dialog#readings p.occasion { margin: -2px 0 6px; font-size: .78rem; color: var(--muted); }
+dialog#readings ol + p.occasion, dialog#readings dl + p.occasion { margin-top: 16px; }
+dialog#readings ol { margin: 0; padding-left: 1.6em; font-size: .9rem; }
+dialog#readings dl { display: grid; grid-template-columns: max-content 1fr; gap: 5px 16px; margin: 0; }
+dialog#readings dt { color: var(--muted); font-size: .8rem; padding-top: 2px; max-width: 12em; }
+dialog#readings dd { margin: 0; }
+dialog#readings h4 { margin: 12px 0 4px; font-size: .75rem; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .07em; }
+dialog#readings ul { margin: 0; padding-left: 1.2em; font-size: .9rem; }
+dialog#readings ul ul { color: var(--muted); }
+@media (max-width: 760px) {
+  dialog#readings dl { grid-template-columns: 1fr; gap: 0; }
+  dialog#readings dt { padding-top: 6px; }
+}
+.entry.festival .card { background: var(--fest-bg); }
+.line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.line + .line { margin-top: 2px; }
+.num { font-weight: 700; color: var(--c); min-width: 2em; font-variant-numeric: tabular-nums; }
+.fname { font-weight: 700; color: var(--c); }
+.ref { font-weight: 500; }
+.he { font-family: 'SBL Hebrew', 'Ezra SIL', 'Times New Roman', serif; font-size: 1.05rem;
+      color: var(--muted); margin-left: auto; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.tags span { background: var(--tag); color: var(--muted); border-radius: 999px;
+             padding: 0 8px; font-size: .72rem; }
+li.year { position: relative; z-index: 1; background: var(--bg); }
+li.year h2 { font: 600 1.3rem Georgia, 'Times New Roman', serif; margin: 0; padding: 30px 0 2px;
+             scroll-margin-top: 48px; }
+li.year small { font: 400 .85rem system-ui, sans-serif; color: var(--muted); margin-left: 8px; }
+li.month { padding: 12px 0 3px calc(var(--when) + var(--gap)); }
+li.month h3, .cell h3 { margin: 0; font-size: .78rem; font-weight: 700; color: var(--muted);
+                        text-transform: uppercase; letter-spacing: .07em; }
+li.marker { margin: 10px 0 4px calc(var(--when) + var(--gap)); padding: 6px 10px;
+            border: 1px dashed var(--seder); border-radius: 6px; font-weight: 600;
+            color: var(--seder); }
+
+.rounds-head, .mrow { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
+.rounds-head { position: sticky; top: 0; z-index: 5; background: var(--bg);
+               border-bottom: 1px solid var(--line); padding: 10px 0 8px; }
+.rounds-head div { font: 600 1.05rem Georgia, 'Times New Roman', serif; }
+.rounds-head small { display: block; font: 400 .8rem system-ui, sans-serif; color: var(--muted); }
+.mrow { border-bottom: 1px solid var(--line); padding: 10px 0; }
+.mrow .label { grid-column: 1 / -1; font-size: .72rem; color: var(--muted); margin-bottom: 4px; }
+.cell h3 { padding-left: calc(var(--when) + var(--gap)); margin-bottom: 3px; }
+.cell .which { display: none; }
+
+/* Two rounds: the dots face each other across the middle, and a curve joins
+   each seder's two readings.  The curves are drawn by the script at the end
+   of the page, into #links, behind the entries. */
+main.rounds { position: relative; --dot: 18px; }
+#links { position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none; overflow: visible; }
+#links path { fill: none; stroke: var(--link); stroke-width: 1.2; opacity: .6; }
+#links path.hot { stroke: var(--seder); stroke-width: 2.4; opacity: 1; }
+.mrow { position: relative; z-index: 1; }
+
+@media (min-width: 761px) {
+  .rounds-head, .mrow { column-gap: 120px; }
+  .rounds-head div:first-child { text-align: right; }
+  .cell.r1 .entry { grid-template-columns: 1fr var(--when) var(--dot); column-gap: .6em; }
+  .cell.r1 .card { grid-column: 1; grid-row: 1; }
+  .cell.r1 .when { grid-column: 2; grid-row: 1; }
+  .cell.r1 .entry::before { left: auto; right: calc(var(--dot) / 2 - 6px); }
+  .cell.r1 .entry.weekday::before { right: calc(var(--dot) / 2 - 5px); }
+  .cell.r1 .entry.weekday .card { margin-left: 0; margin-right: 1.25em; }
+  .cell.r1 ol.timeline::before { left: auto; right: calc(var(--dot) / 2 - 1px); }
+  .cell.r1 h3 { padding-left: 0; }
+  .cell.r2 .entry { grid-template-columns: var(--dot) var(--when) 1fr; column-gap: .6em; }
+  .cell.r2 .when { grid-column: 2; text-align: left; }
+  .cell.r2 .card { grid-column: 3; }
+  .cell.r2 .entry::before { left: calc(var(--dot) / 2 - 6px); }
+  .cell.r2 .entry.weekday::before { left: calc(var(--dot) / 2 - 5px); }
+  .cell.r2 ol.timeline::before { left: calc(var(--dot) / 2 - 1px); }
+  .cell.r2 h3 { padding-left: calc(var(--dot) + var(--when) + 1.2em); }
+}
+
+@media (max-width: 760px) {
+  #links { display: none; }
+  :root { --when: 5.7em; --gap: 1.1em; }
+  .when .hd { font-size: .8rem; }
+  .he { margin-left: 0; }
+  .rounds-head { display: none; }
+  .mrow { grid-template-columns: 1fr; row-gap: 10px; }
+  .cell .which { display: inline; }
+}

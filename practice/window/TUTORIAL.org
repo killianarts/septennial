@@ -1,0 +1,669 @@
+#+TITLE: Make a macOS Application with Common Lisp
+#+AUTHOR: Micah Jonah Killian
+#+OPTIONS: toc:3 num:3
+
+* 1. General
+
+This document tells you how to make a small macOS application with Common Lisp.
+The application shows one standard macOS window.
+The user can move the window, change the size of the window, and close the window.
+
+This document uses Simplified Technical English (ASD-STE100).
+Each procedure step is one command or one action.
+
+The sample application is in the directory =practice/window=.
+
+* 2. Terms
+
+| Term               | Meaning                                                                            |
+|--------------------+------------------------------------------------------------------------------------|
+| SBCL               | A Common Lisp implementation that runs the program.                                |
+| ASDF               | The system that finds and loads Lisp files.                                        |
+| Quicklisp          | The system that installs Lisp libraries.                                           |
+| Lisp system        | A named group of Lisp files (the ASDF system).                                     |
+| Package            | A named group of Lisp symbols. Each file has one package.                          |
+| cl-nextstep        | A Lisp library that makes macOS windows.                                           |
+| Shared library     | The file =libcl-nextstep.dylib=. cl-nextstep uses this file to talk to macOS.      |
+| Event loop         | The macOS loop that reads mouse and keyboard input.                                |
+| Application bundle | A directory with the suffix =.app=. macOS starts this directory as an application. |
+| Executable file    | The file that the computer can start.                                              |
+
+* 3. Required items
+
+You must have all of these items:
+
+- A computer with macOS 11 or a later version
+- SBCL 2.6 or a later version
+- Quicklisp
+- =clang= and =cmake= (to make the cl-nextstep shared library)
+- The cl-nextstep library
+- 4096 MB of memory for SBCL when you load cl-nextstep
+
+* 4. Install the tools
+
+** 4.1 Install SBCL
+
+1. Open a terminal.
+2. Install SBCL with Homebrew:
+
+   #+begin_src sh
+   brew install sbcl
+   #+end_src
+
+3. Make sure that the command =sbcl --version= shows a version.
+
+** 4.2 Install Quicklisp
+
+1. Get the file =quicklisp.lisp= from https://www.quicklisp.org .
+2. Start SBCL.
+3. Load the file:
+
+   #+begin_src lisp
+   (load "quicklisp.lisp")
+   (quicklisp-quickstart:install)
+   #+end_src
+
+4. Add Quicklisp to the SBCL start file if the install procedure did not do this.
+5. Stop SBCL.
+
+* 5. Prepare cl-nextstep
+
+cl-nextstep is the library that makes the window.
+The library is Lisp code plus one shared library.
+
+** 5.1 Get the library
+
+1. Put cl-nextstep in a directory that Quicklisp can find.
+2. This sample uses:
+
+   =$HOME/common-lisp/cl-nextstep=
+
+3. If the directory is not there, get the library from
+   https://github.com/byulparan/cl-nextstep .
+
+   NOTE: Some versions of cl-nextstep call
+   =trivial-main-thread:find-main-thread=. The current Quicklisp library does
+   not export that symbol. If SBCL stops with that error, change
+   =find-main-thread= to =main-thread= in =application.lisp= and in
+   =frameworks/av-foundation.lisp=.
+
+
+** 5.2 Make the shared library
+
+1. Go to the =C= directory in cl-nextstep.
+2. Do these commands:
+
+   #+begin_src sh
+   cd $HOME/common-lisp/cl-nextstep/C
+   cmake -B build
+   make -C build
+   #+end_src
+
+3. Make sure that the file =libcl-nextstep.dylib= is in the cl-nextstep directory.
+
+
+** 5.3 Let ASDF find the library
+
+1. Open the SBCL start file (usually =$HOME/.sbclrc=).
+2. Make sure that the parent directory of cl-nextstep is in
+   =ql:*local-project-directories*=.
+
+   Example:
+
+   #+begin_src lisp
+   (pushnew "~/common-lisp" ql:*local-project-directories* :test #'equal)
+   #+end_src
+
+
+* 6. Make the project directory
+
+1. Make this directory tree:
+
+   #+begin_example
+   practice/window/
+     window.asd
+     run.lisp
+     build.lisp
+     Info.plist
+     Makefile
+     src/
+       app.lisp
+   #+end_example
+
+2. Put one package in each Lisp file.
+3. Do not make a file that only holds the package.
+
+* 7. Write the ASDF system
+
+1. Write the file =window.asd=.
+2. Put this text in the file:
+
+   #+begin_src lisp
+   (defsystem "window"
+     :version "0.1.0"
+     :author "Micah Jonah Killian"
+     :license "Public domain"
+     :description "Practice app: open a native macOS window from Common Lisp."
+     :depends-on ("cffi" "cl-nextstep")
+     :pathname "src/"
+     :serial t
+     :components ((:file "app")))
+   #+end_src
+
+The system name is ="window"=.
+The system uses the libraries =cffi= and =cl-nextstep=.
+The Lisp code is the file =src/app.lisp=.
+
+* 8. Write the Lisp program
+
+Write the file =src/app.lisp=.
+The file has one package: =window=.
+
+** 8.1 Make the package
+
+1. Load the SBCL module =sb-posix= (the program sets an environment variable).
+2. Define the package.
+3. Give cl-nextstep the local name =ns=.
+4. Export =main= and =toplevel=.
+
+   #+begin_src lisp
+   (eval-when (:compile-toplevel :load-toplevel :execute)
+     #+sbcl (require :sb-posix))
+
+   (uiop:define-package #:window
+     (:use #:cl)
+     (:local-nicknames (#:ns #:cl-nextstep))
+     (:export #:main #:toplevel))
+
+   (in-package #:window)
+   #+end_src
+
+** 8.2 Show the window
+
+1. Make a window object with =make-instance=.
+2. Set the title, the width, and the height.
+3. When the user closes the window, stop the application.
+4. Put the window in the center of the screen.
+5. Show the window.
+
+   #+begin_src lisp
+   (defun show-window (&key (title "Window") (width 640) (height 480)
+                       (quit-on-close t))
+     "Create and show a titled, resizable AppKit window."
+     (let ((win (make-instance 'ns:window
+                               :title title
+                               :w width
+                               :h height
+                               :close-fn (when quit-on-close #'ns:quit))))
+       (ns:objc win "center")
+       (ns:window-show win)
+       win))
+   #+end_src
+
+NOTE: =ns:window= is a class in cl-nextstep.
+The class makes a standard macOS window with a title bar and a close button.
+
+** 8.3 Start the event loop
+
+The function =main= starts the macOS event loop and then shows the window.
+
+1. If the event loop is not in operation, put =show-window= on
+   =ns:*startup-hooks*= and start the event loop.
+2. If the event loop is in operation, show a new window on the event loop.
+
+   #+begin_src lisp
+   (defvar *event-loop-started* nil)
+
+   (defun main (&key (title "Window") (width 640) (height 480))
+     "Open a native macOS window and run the AppKit event loop."
+     (flet ((open-it ()
+              (show-window :title title :width width :height height)))
+       (if *event-loop-started*
+           (ns:with-event-loop ()
+             (open-it))
+           (progn
+             (setf ns:*startup-hooks*
+                   (append ns:*startup-hooks* (list #'open-it)))
+             (setf *event-loop-started* t)
+             (ns:start-event-loop))))
+     (values))
+   #+end_src
+
+NOTE: The event loop must run on the main thread of the process.
+=ns:start-event-loop= does that work.
+
+CAUTION: Do not give the local function the name =open=.
+=open= is a locked symbol in the =common-lisp= package.
+SBCL will stop.
+
+** 8.4 Make the entry function for the executable file
+
+The function =toplevel= is the start function of the executable file.
+
+1. Stop the SBCL debugger.
+2. Set =CFProcessPath= to the path of the executable file.
+   macOS uses this path to identify the application.
+3. Load =libcl-nextstep.dylib= from the same directory as the executable file.
+4. Call =main=.
+5. Stop the process.
+
+   #+begin_src lisp
+   (defun runtime-directory ()
+     (uiop:pathname-directory-pathname
+      (or #+sbcl sb-ext:*runtime-pathname*
+          (uiop:argv0)
+          *default-pathname-defaults*)))
+
+   (defun ensure-bundled-dylib ()
+     (let ((dylib (merge-pathnames "libcl-nextstep.dylib" (runtime-directory))))
+       (when (probe-file dylib)
+         (pushnew (runtime-directory) cffi:*foreign-library-directories*
+                  :test #'equal)
+         (cffi:load-foreign-library (uiop:native-namestring dylib)))))
+
+   (defun toplevel ()
+     #+sbcl (sb-ext:disable-debugger)
+     (let ((exe (or #+sbcl sb-ext:*runtime-pathname*
+                    (uiop:argv0))))
+       (when exe
+         #+sbcl (sb-posix:setenv "CFProcessPath" (uiop:native-namestring exe) 1)))
+     (ensure-bundled-dylib)
+     (main)
+     (uiop:quit 0))
+   #+end_src
+
+* 9. Write the start script
+
+1. Write the file =run.lisp=.
+2. Put this text in the file:
+
+   #+begin_src lisp
+   (require :asdf)
+   (let ((ns (probe-file (merge-pathnames "Learning/lisp/cl-nextstep/cl-nextstep.asd"
+                                          (user-homedir-pathname)))))
+     (when ns
+       (asdf:load-asd ns)))
+   (asdf:load-asd (merge-pathnames "window.asd" *load-truename*))
+   (asdf:load-system "window")
+   (window:main)
+   (uiop:quit 0)
+   #+end_src
+
+The script finds cl-nextstep, loads the =window= system, and calls =window:main=.
+
+* 10. Start the application from SBCL
+
+** 10.1 Start from the terminal
+
+1. Go to the directory =practice/window=.
+2. Do this command:
+
+   #+begin_src sh
+   sbcl --dynamic-space-size 4096 --disable-debugger --load run.lisp
+   #+end_src
+
+   Or do this command:
+
+   #+begin_src sh
+   make run
+   #+end_src
+
+3. Make sure that a window with the title =Window= is on the screen.
+4. Close the window, or press Cmd-Q.
+5. Make sure that the process stops.
+
+** 10.2 Start from a REPL
+
+1. Load the system:
+
+   #+begin_src lisp
+   (asdf:load-asd #P"/full/path/to/practice/window/window.asd")
+   (asdf:load-system "window")
+   #+end_src
+
+2. Call =window:main=.
+3. If the REPL is not on the main thread, the first call starts the event loop
+   on the main thread.
+
+NOTE: Give SBCL 4096 MB of memory.
+cl-nextstep loads a large library. SBCL can stop if the memory is too small.
+
+* 11. Make the application bundle
+
+The application bundle is the directory =Window.app=.
+macOS starts this directory as an application.
+
+** 11.1 Application bundle tree
+
+The tree must be:
+
+#+begin_example
+Window.app/
+  Contents/
+    Info.plist
+    MacOS/
+      Window
+      libcl-nextstep.dylib
+    Resources/
+#+end_example
+
+| File                         | Function |
+|------------------------------+----------|
+| =Contents/Info.plist=        | Tells macOS the name and the start file of the application. |
+| =Contents/MacOS/Window=      | The executable file (an SBCL image). |
+| =Contents/MacOS/libcl-nextstep.dylib= | The cl-nextstep shared library. |
+
+** 11.2 Write Info.plist
+
+1. Write the file =Info.plist= in =practice/window=.
+2. Set =CFBundleExecutable= to =Window=.
+3. Set =CFBundleIdentifier= to a unique name (this sample uses
+   =local.practice.window=).
+4. Set =NSPrincipalClass= to =LispApplication=.
+   cl-nextstep uses this class for the application object.
+5. Set =NSHighResolutionCapable= to true.
+
+The sample file is =practice/window/Info.plist=.
+
+** 11.3 Write the build script
+
+1. Write the file =build.lisp=.
+2. The script must do this work, in this sequence:
+
+   a. Load the =window= system.
+   b. Make the directories =Contents/MacOS= and =Contents/Resources=.
+   c. Copy =Info.plist= to =Window.app/Contents/Info.plist=.
+   d. Copy =libcl-nextstep.dylib= from the cl-nextstep directory to
+      =Window.app/Contents/MacOS/=.
+   e. Write an SBCL executable file to =Window.app/Contents/MacOS/Window=.
+      Use =sb-ext:save-lisp-and-die= with =:executable t= and
+      =:toplevel #'window:toplevel=.
+
+The sample file is =practice/window/build.lisp=.
+
+NOTE: =save-lisp-and-die= stops SBCL. Do not put commands after that call
+in =build.lisp=.
+
+** 11.4 Make the application
+
+1. Go to the directory =practice/window=.
+2. Do this command:
+
+   #+begin_src sh
+   make app
+   #+end_src
+
+3. The =Makefile= starts SBCL with 4096 MB of memory and loads =build.lisp=.
+4. After SBCL stops, the =Makefile= signs the application:
+
+   #+begin_src sh
+   codesign --force --deep -s - Window.app
+   #+end_src
+
+NOTE: SBCL writes the Lisp image at the end of the Mach-O file.
+=codesign= can show the message =main executable failed strict validation=.
+You can ignore that message for local use.
+
+** 11.5 Result
+
+The executable file is approximately 60 MB.
+The file contains SBCL and all loaded Lisp code.
+
+* 12. Start the application bundle
+
+1. Do this command:
+
+   #+begin_src sh
+   open Window.app
+   #+end_src
+
+   Or find =Window.app= in Finder and open the application.
+
+2. Make sure that a window with the title =Window= is on the screen.
+3. Close the window, or press Cmd-Q.
+4. Make sure that the application stops.
+
+* 13. If the window does not show
+
+| Problem | Action |
+|---------+--------|
+| ASDF cannot find =cl-nextstep= | Load =cl-nextstep.asd= with =asdf:load-asd=. Make sure that the parent directory is in =ql:*local-project-directories*=. |
+| ASDF cannot find =window= | Load =window.asd= with =asdf:load-asd=. The file is not in a top-level Quicklisp directory. |
+| SBCL stops with a heap error | Start SBCL with =--dynamic-space-size 4096=. |
+| SBCL stops on =find-main-thread= | Change that symbol to =main-thread= in cl-nextstep (refer to section 5.3). |
+| SBCL stops on a locked package | Do not bind the name =open= in the =window= package. |
+| The window does not show | Make sure that =libcl-nextstep.dylib= is in the cl-nextstep directory. Make sure that you start the event loop on the main thread. |
+| The application bundle does not start | Make sure that =Window= and =libcl-nextstep.dylib= are in =Contents/MacOS/=. Make sure that =Info.plist= has =CFBundleExecutable= set to =Window=. |
+| The process stays in operation after you close the window | Make sure that =:close-fn= is =#'ns:quit=. |
+
+* 14. Summary of commands
+
+From the directory =practice/window=:
+
+| Goal                         | Command |
+|------------------------------+---------|
+| Start from SBCL              | =make run= |
+| Make the application bundle  | =make app= |
+| Make the bundle and start it | =make open= |
+| Remove the bundle            | =make clean= |
+
+* 15. Basics of a macOS application
+
+This section tells you how a native macOS application works.
+The text uses this sample application as the example.
+
+A Lisp program in a terminal does work, then stops.
+A macOS application does not stop after it shows a window.
+The application stays in operation and waits for the user.
+The parts below are the usual machinery for that wait.
+
+** 15.1 Why require :sb-posix?
+
+=sb-posix= is an SBCL module.
+The module gives Lisp functions for POSIX operating-system calls.
+
+This program uses one function from that module:
+
+#+begin_src lisp
+(sb-posix:setenv "CFProcessPath" (uiop:native-namestring exe) 1)
+#+end_src
+
+=setenv= sets an environment variable for the process.
+The Common Lisp standard does not include =setenv=.
+SBCL does not load =sb-posix= until you require the module.
+
+The =eval-when= form loads the module when you compile the file,
+when you load the file, and when you evaluate the file.
+If you compile without that form, the compiler can see
+=sb-posix:setenv= before the =sb-posix= package exists.
+
+=#+sbcl= limits the form to SBCL.
+Other Lisp systems ignore the form.
+
+You need this only for the executable file.
+=toplevel= sets =CFProcessPath= before the window shows.
+If you only use =run.lisp=, this code does not run.
+
+** 15.2 What is CFProcessPath?
+
+=CFProcessPath= is an environment variable on macOS.
+Launch Services uses the variable to find the application of a process.
+
+When the user opens =Window.app= from Finder, macOS starts the
+executable file inside the application bundle.
+macOS already knows the application.
+
+When SBCL starts a Lisp image, macOS can treat the process as a
+command-line tool, not as a graphical application.
+Then the Dock, the menu bar, and the window focus can be wrong.
+
+The program sets =CFProcessPath= to the path of the executable file.
+That path is =Window.app/Contents/MacOS/Window= for the bundle.
+macOS then connects the process to =Info.plist= and to the bundle.
+
+cl-nextstep also sets =CFProcessPath= when you load its ASDF file.
+=toplevel= sets the variable again so the dumped executable uses
+its own path, not the path of the development SBCL.
+
+** 15.3 What is an event loop?
+
+Graphical applications wait for input from the user.
+The input is a sequence of events.
+Examples of events:
+
+- The user moves the mouse
+- The user presses a key
+- The user closes the window
+- The system tells the application to redraw the window
+
+The event loop is the loop that waits for the next event and then
+handles that event.
+On macOS, AppKit runs this loop.
+The cl-nextstep function =ns:start-event-loop= starts that AppKit loop.
+
+A program without an event loop can make a window and then stop.
+The window disappears when the process stops.
+A program with an event loop keeps the process in operation until
+the user quits.
+
+macOS must run the event loop on the main thread of the process.
+That thread is the first thread of the process.
+=ns:start-event-loop= puts the loop on that thread.
+
+The function =main= puts =show-window= on =ns:*startup-hooks*=
+before it starts the loop.
+AppKit calls those hooks after the application object is ready.
+Then the window can show.
+
+** 15.4 Why stop the SBCL debugger?
+
+When you develop in a terminal, SBCL starts a debugger on an error.
+You can inspect the error and continue.
+
+The dumped application does not have a terminal when the user
+opens it from Finder.
+If an error occurs, the debugger waits for keyboard input that
+cannot arrive.
+The process then looks as if it stopped, but it is waiting.
+
+=(sb-ext:disable-debugger)= changes that behavior.
+An error stops the process instead of a wait for input.
+
+=run.lisp= starts SBCL with =--disable-debugger= for the same reason
+when you start from the terminal without a REPL.
+
+** 15.5 What is libcl-nextstep.dylib, and why is a shared library necessary?
+
+Lisp cannot call macOS window functions as ordinary Lisp functions.
+macOS window functions live in AppKit.
+AppKit is an Objective-C system.
+
+A foreign function interface (FFI) lets Lisp call C functions.
+Some AppKit work is not a simple C call:
+
+- Pass a rectangle value into a function
+- Make a subclass of =NSWindow= or =NSApplication=
+- Receive a callback when the user closes the window
+
+cl-nextstep puts that work in Objective-C files in its =C= directory.
+=cmake= and =clang= make those files into =libcl-nextstep.dylib=.
+The Lisp process loads that shared library.
+Then Lisp can call the classes =LispWindow= and =LispApplication=.
+
+The suffix =.dylib= means "dynamic library" on macOS.
+The same kind of file has a different name on other systems:
+
+- Windows uses a =.dll= file
+- Linux uses a =.so= file
+
+The idea is the same.
+The Lisp program loads extra machine code that talks to the
+window system of the operating system.
+
+This sample copies =libcl-nextstep.dylib= into
+=Window.app/Contents/MacOS/=.
+The executable file can then find the shared library next to itself.
+If the shared library is missing, the application cannot make a window.
+
+** 15.6 What is the purpose of uiop:quit in run.lisp?
+
+=run.lisp= does this work in sequence:
+
+1. Load the =window= system
+2. Call =window:main=
+3. Call =(uiop:quit 0)=
+
+=window:main= starts the event loop.
+The event loop returns after the user closes the window or presses Cmd-Q.
+
+If the script does not call =uiop:quit=, SBCL stays in operation.
+With =sbcl --load run.lisp=, SBCL then waits in a REPL.
+The terminal does not go back to the shell.
+
+=(uiop:quit 0)= stops the process.
+The number =0= means a normal stop (no error).
+
+The dumped executable uses =uiop:quit= at the end of =toplevel=
+for the same reason.
+
+** 15.7 What is the purpose of --dynamic-space-size?
+
+SBCL keeps Lisp objects in a heap.
+The option =--dynamic-space-size= sets the size of that heap, in megabytes.
+
+=4096= means 4096 MB (4 GB).
+
+The default heap is smaller (often near 1 GB).
+cl-nextstep loads a large set of Lisp files.
+If the heap is too small, SBCL stops with a heap error during load
+or during compile.
+
+You need the large heap when you load the system and when you make
+the application bundle.
+The dumped executable contains the loaded code, so it does not need
+the same heap size to show one window.
+
+** 15.8 What is an application bundle, and what are its usual parts?
+
+On macOS, an application that the user opens from Finder is a directory.
+The name of the directory ends with =.app=.
+That directory is the application bundle.
+
+Finder shows the bundle as one application, not as a directory.
+The real files are inside.
+
+A usual bundle has this tree:
+
+#+begin_example
+Name.app/
+  Contents/
+    Info.plist
+    MacOS/
+      <executable file>
+    Resources/
+      <icons, images, other data files>
+    Frameworks/     (optional)
+    PlugIns/        (optional)
+#+end_example
+
+| Part                   | Function                                                                                                               |
+|------------------------+------------------------------------------------------------------------------------------------------------------------|
+| =Contents/Info.plist=  | A property list. macOS reads the application name, the identifier, and the name of the executable file from this file. |
+| =Contents/MacOS/=      | The directory of the executable file. macOS starts the file that =CFBundleExecutable= names.                           |
+| =Contents/Resources/=  | Data files. Icons and other files that are not code go here.                                                           |
+| =Contents/Frameworks/= | Optional. Shared libraries that belong to the application.                                                             |
+| =Contents/PlugIns/=    | Optional. Extra modules that the application can load.                                                                 |
+
+This sample uses:
+
+- =Info.plist= for the name =Window= and the class =LispApplication=
+- =Contents/MacOS/Window= as the executable file
+- =Contents/MacOS/libcl-nextstep.dylib= as the shared library
+- An empty =Resources= directory
+
+The identifier =local.practice.window= is unique on your computer.
+A published application uses a reversed domain name as the identifier.
+
+The key =NSPrincipalClass= names the application class.
+cl-nextstep uses =LispApplication=.
+macOS makes that object when the application starts.

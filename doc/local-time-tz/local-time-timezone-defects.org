@@ -1,0 +1,306 @@
+#+title: local-time: two timezone defects
+#+author: Micah Killian
+#+date: 2026-09-21
+#+options: toc:nil num:nil
+
+local-time 1.0.6 returns wrong UTC offsets outside the span its zoneinfo
+tables enumerate, in two different ways.  After the last transition in the
+file --- 2037 for almost every zone --- each zone freezes in whatever state
+that transition left it, so =America/New_York= is on standard time all year
+and =Australia/Sydney= is on daylight time all year.  Before a zone's first
+transition it uses the offset of that first transition rather than the zone's
+local mean time.  Both are silent: no error, no warning, just a wrong number.
+In both cases the information needed to answer correctly is present in the
+zoneinfo file and is never read.
+
+* Defect A: the final subzone is frozen forever
+
+tzdata stops enumerating transitions around 2037 and expresses everything
+after that as a rule in the file's POSIX footer.  local-time reads the
+transition table, never the footer, and past the last entry =%subzone-as-of=
+keeps returning the subzone that entry selected.  The zone never changes state
+again.
+
+Which state it freezes in depends only on the direction of its final
+transition, so the symptom differs by hemisphere.  D = daylight, S = standard,
+one column per month:
+
+| Zone             | 2030 (inside the table)    | 2039 (past the end)        |
+|------------------+----------------------------+----------------------------|
+| America/New_York | =S S D D D D D D D D S S=  | =S S S S S S S S S S S S=  |
+| Asia/Jerusalem   | =S S S D D D D D D D S S=  | =S S S S S S S S S S S S=  |
+| Europe/London    | =S S S D D D D D D D S S=  | =S S S S S S S S S S S S=  |
+| Australia/Sydney | =D D D S S S S S S D D D=  | =D D D D D D D D D D D D=  |
+
+The three northern zones look like they lost daylight saving.  Sydney is the
+interesting one: its last transition is an October spring-forward, so it is
+stuck *in* daylight time and runs an hour ahead of true local time for the
+half of the year it should be on AEST.
+
+This matters for the framing of any fix or test.  "DST stops being applied"
+describes only half the cases; the accurate statement is that the last subzone
+becomes permanent, and the error can run in either direction.
+
+| Zone             | Last transition | Leaves in force | Frozen at |
+|------------------+-----------------+-----------------+-----------|
+| America/New_York | 2037-11-01      | EST, dst=no     | −5:00     |
+| Asia/Jerusalem   | 2037-10-24      | IST, dst=no     | +2:00     |
+| Europe/London    | 2037-10-25      | GMT, dst=no     | 0:00      |
+| Australia/Sydney | 2037-10-03      | AEDT, dst=yes   | +11:00    |
+
+The practical effect for a caller is a one-hour discontinuity at a date no
+test is likely to probe.  In the calendar library where this surfaced, Friday
+candle-lighting times in New York move from 20:11 in 2037 to 19:10 in 2038 ---
+the sun did not move, the zone rules were dropped.
+
+* Defect B: local mean time is never selected
+
+Before a place adopted standard time it kept local mean time, and every
+zoneinfo file records that as subzone 0.  local-time never selects it.  In
+=%subzone-as-of=, a timestamp earlier than the first transition produces a
+negative =transition-idx=, which =(max 0 transition-idx)= clamps to 0 ---
+index 0 of the /transition index array/, i.e. the subzone the first transition
+switched *to*, not subzone 0 of the subzone table.
+
+Asking each zone for 15 June 1700:
+
+| Zone             | Subzone 0 in the file | Reported for 1700 | Error |
+|------------------+-----------------------+-------------------+-------|
+| America/New_York | LMT −17762 s          | EST −18000 s      | 238 s |
+| Asia/Jerusalem   | LMT +8454 s           | JMT +8440 s       | 14 s  |
+| Europe/London    | LMT −75 s             | GMT 0 s           | 75 s  |
+| Australia/Sydney | LMT +36292 s          | AEST +36000 s     | 292 s |
+
+All four are wrong; only the size varies, according to how far the zone's
+first standardised time sat from its true meridian.  That variation is what
+makes the defect easy to miss, and it is worth a warning to anyone writing a
+test for it.  An obvious check is to compare against an estimate from
+longitude --- four minutes of time per degree.  That test passes for London
+and Jerusalem by accident: London's LMT is only 75 s from GMT and Jerusalem's
+is 14 s from JMT, both inside any sensible tolerance for a longitude estimate.
+We wrote exactly that test first and it reported two of three zones as
+correct.  The discriminating check compares against the file's own subzone 0,
+not against longitude.
+
+There is a related truncation with a separate cause.  The 32-bit block of a
+TZif file cannot represent instants before 1901-12-13, so every zone's v1
+transition list begins there rather than at the real first transition:
+
+| Zone             | First transition, v1 block | First transition, v2 block |
+|------------------+----------------------------+----------------------------|
+| America/New_York | 1901-12-13                 | 1883-11-18                 |
+| Asia/Jerusalem   | 1901-12-13                 | 1879-12-31                 |
+| Europe/London    | 1901-12-13                 | 1847-12-01                 |
+
+local-time reads only the v1 block, so the real 19th-century standardisations
+are invisible to it.  Note that this is a /different/ problem from the
+clamping above: fixing the clamp alone would give correct LMT for pre-1847
+London but would still place London's GMT adoption in 1901 instead of 1847.
+Both need addressing to make the pre-standard era right.
+
+* Where the data is dropped
+
+Three places in =src/local-time.lisp=, all at version =v1.0.6-118-g5a09552=.
+
+*The version byte is discarded.*  =%tz-verify-magic-number= checks the =TZif=
+magic and then skips the next 16 bytes as reserved:
+
+#+begin_src lisp
+(defun %tz-verify-magic-number (inf zone)
+  ;; read and verify magic number
+  (let ((magic-buf (make-array 4 :element-type 'unsigned-byte)))
+    (read-sequence magic-buf inf :start 0 :end 4)
+    (when (string/= (map 'string #'code-char magic-buf) "TZif" :end1 4)
+      (error 'invalid-timezone-file :path (timezone-path zone))))
+  ;; skip 16 bytes for "future use"
+  (let ((ignore-buf (make-array 16 :element-type 'unsigned-byte)))
+    (read-sequence ignore-buf inf :start 0 :end 16)))
+#+end_src
+
+Byte 4 is not reserved --- it is the version (=\0=, =2=, =3= or =4=).  Because
+it is thrown away, nothing downstream can know whether a second data block and
+a footer follow.
+
+*Transitions are read as 32-bit only.*  =%tz-read-transitions= reads 4-byte
+signed values, which is the v1 encoding:
+
+#+begin_src lisp
+(defun %tz-read-transitions (inf count)
+  (make-array count
+              :element-type 'fixnum
+              :initial-contents
+              (loop for idx from 1 upto count
+                    collect (%read-binary-integer inf 4 t))))
+#+end_src
+
+Parsing stops after the v1 block, so the 64-bit block and the trailing POSIX
+rule are never reached.
+
+*Out-of-range lookups clamp.*  =%subzone-as-of= handles a timestamp before the
+first transition by clamping the index, and one after the last by simply not
+having an entry to move to:
+
+#+begin_src lisp
+(subzone (elt subzones (elt indexes (max 0 transition-idx))))
+;; Decide what to do when unix-time is before the first transition
+(cond ((<= 0 transition-idx))
+      ((and *strict-first-subzone-validity*
+            ...)
+       (error "Dates before ~A are not defined in ~A" ...))
+      (t (setf transition-idx 0)))
+#+end_src
+
+=*strict-first-subzone-validity*= defaults to =nil=, so the early case
+silently clamps rather than signalling.  There is no equivalent branch at the
+late end at all.
+
+One correction worth stating plainly, because it changes what a fix looks
+like: *reading the 64-bit block would not fix Defect A.*  We checked, and for
+all four zones the v1 and v2 blocks hold an identical number of transitions
+ending on the identical date.  tzdata does not enumerate further in either
+block; it switches to the footer rule.  The v1/v2 distinction matters only at
+the early end, for Defect B.
+
+| Zone             | TZif | v1 transitions       | v2 transitions       | Footer rule                    |
+|------------------+------+----------------------+----------------------+--------------------------------|
+| America/New_York |    2 | 236, last 2037-11-01 | 236, last 2037-11-01 | =EST5EDT,M3.2.0,M11.1.0=       |
+| Asia/Jerusalem   |    3 | 149, last 2037-10-24 | 149, last 2037-10-24 | =IST-2IDT,M3.4.4/26,M10.5.0=   |
+| Europe/London    |    2 | 242, last 2037-10-25 | 242, last 2037-10-25 | =GMT0BST,M3.5.0/1,M10.5.0=     |
+| Australia/Sydney |    2 | 142, last 2037-10-03 | 142, last 2037-10-03 | =AEST-10AEDT,M10.1.0,M4.1.0/3= |
+
+* Reproducing it
+
+A self-contained script, =doc/local-time-tz/repro.lisp=, depends on local-time
+and nothing else:
+
+#+begin_src sh
+sbcl --noinform --non-interactive --load repro.lisp
+ccl --batch --quiet --load repro.lisp
+#+end_src
+
+It reads the TZif version byte and footer straight out of the zoneinfo file
+before making any local-time call, so the evidence that the data is present
+does not depend on trusting local-time's own parse.  Then it prints the month
+grids for 2030 and 2039, the pre-1700 offsets against each file's subzone 0,
+and a two-line summary:
+
+#+begin_example
+Defect A: 4 of 4 zones are frozen in one state for all of 2039.
+Defect B: 4 of 4 zones report the wrong offset for 1700.
+
+local-time version: 1.0.6
+#+end_example
+
+Output is byte-identical on SBCL 2.6.3 and CCL 1.13.
+
+The same checks also live in the downstream project's own suite, in
+=tests/limits.lisp=, written against FiveAM.  Those are shaped differently on
+purpose.  A check that documents a defect it cannot fix would redden the suite
+permanently, so each one uses a =known-defect= macro that records a =skip=
+carrying the measurement while the defect stands, and passes the moment it
+goes away:
+
+#+begin_src lisp
+(defmacro known-defect (test &rest reason)
+  (let ((value (gensym "VALUE")))
+    `(let ((,value ,test))
+       (if ,value (pass ,@reason) (skip ,@reason)))))
+#+end_src
+
+The suite stays green, the skip count is the number of outstanding defects,
+and the skip reasons are the report.  If a fix lands upstream, those checks
+start passing with no edit.
+
+Two of them are worth lifting into local-time's own suite regardless of how
+the fix is approached, because they are properties rather than golden values,
+and neither needs the calendar library:
+
+- A zone that alternates between daylight and standard time within 2030 must
+  still alternate within 2039.  This is the check that catches both
+  hemispheres; an assertion that merely looks for daylight time in June passes
+  Sydney while it is stuck in permanent AEDT.
+- An instant before a zone's first transition must report the offset of that
+  zone's subzone 0.  Comparing against a longitude estimate instead is not
+  discriminating enough, for the reason given under Defect B.
+
+* What a fix involves
+
+The two defects share a root cause --- the parser stops at the v1 block ---
+but they need different work, and doing only the easy half fixes neither
+completely.
+
+*Defect A needs a POSIX TZ rule evaluator.*  This is the larger piece and
+there is no way around it: the transitions simply are not in the file, in
+either block.  The footer string (=EST5EDT,M3.2.0,M11.1.0=) has to be parsed
+into std/dst abbreviations, offsets, and two =Mm.w.d[/time]= rules, then
+evaluated for any instant after the last transition.  The =timezone= struct
+has no slot to keep it in --- it holds =transitions=, =indexes=, =subzones=,
+=leap-seconds=, =path=, =name=, =loaded= --- so it needs one, and
+=%subzone-as-of= needs a branch at the late end mirroring the one already
+there at the early end.  Zones with no DST have a footer too (=MST7= and the
+like); those are much simpler and would be a reasonable first increment.
+
+*Defect B needs the 64-bit block, and separately a clamping fix.*  Reading the
+v2 block is mechanical: honour the version byte, skip the v1 data, re-read the
+header, read 8-byte transitions.  That recovers the pre-1901 transitions.  The
+clamping in =%subzone-as-of= is a separate one-line question --- whether an
+instant before the first transition should use subzone 0 rather than the first
+transition's subzone.  Both are needed; neither alone is sufficient.
+
+A caveat on the 64-bit read.  =%tz-read-transitions= declares
+=:element-type 'fixnum=, and =timezone-transitions= is typed
+=(simple-array fixnum (*))=.  On a 64-bit implementation that is fine for the
+values in question, but it is worth checking rather than assuming,
+particularly on any implementation where =most-positive-fixnum= is smaller
+than the 64-bit range.
+
+If the full fix is more than the maintainer wants to take on, there is a cheap
+intermediate that removes the silence, which is the worst property of both
+defects: signal, or at minimum warn, when a lookup falls outside the
+transition table.  =*strict-first-subzone-validity*= already does exactly this
+at the early end and defaults to off.  An equivalent at the late end --- even
+defaulting to off --- would give downstream code a way to find out that an
+answer is a guess.
+
+We have not written the fix and are not proposing a specific patch; this is a
+report with a reproduction.  If the maintainer has a view on which increment
+is welcome, we are happy to follow it.
+
+* Environment and verification
+
+| Item            | Value                                                                                            |
+|-----------------+--------------------------------------------------------------------------------------------------|
+| local-time      | 1.0.6, git =v1.0.6-118-g5a09552=                                                                 |
+| Implementations | SBCL 2.6.3 (arm64 Darwin), CCL 1.13 arm64                                                        |
+| Platform        | macOS, Darwin 25.5.0                                                                             |
+| Zone data       | local-time's bundled =zoneinfo/=, byte-identical to this machine's =/usr/share/zoneinfo= for the zones checked |
+| Zones checked   | America/New_York, Asia/Jerusalem, Europe/London, Australia/Sydney                                 |
+
+Both defects reproduce identically on both implementations, so neither is an
+SBCL or CCL artefact.
+
+The bundled zone files and the system ones are the same 3552 bytes for
+=America/New_York= with the same version byte and footer, so this is not a
+case of stale vendored data.  A newer tzdata release would not change the
+outcome: the 2037 cutoff is a deliberate, standing property of how tzdata is
+compiled, not a symptom of an old file.
+
+The TZif structure figures --- version bytes, per-block transition counts,
+first and last transition dates, footer strings --- were obtained by parsing
+the binaries directly rather than through local-time, precisely so that the
+claim "the data is present and unread" does not rest on the library under
+test.  The offsets attributed to local-time were obtained from
+=local-time:timestamp-subtimezone=.
+
+Two things we got wrong on the way, in case they save someone else the detour.
+We first assumed the 2037 cutoff followed from v1-only parsing, and it does
+not --- the v2 block ends on the same date, and only the footer carries the
+answer.  And our first pre-standard-time check compared against a longitude
+estimate, which passed London and Jerusalem spuriously; all four zones are in
+fact wrong.
+
+** Open question for the maintainer
+
+We have not searched the issue tracker, so this may be known or already in
+progress.  If so, this document is at most a reproduction to attach to the
+existing thread.
