@@ -5,7 +5,29 @@
 ;;;; carries the readings as JSON, and the script builds the dialog's body
 ;;;; from them when a card is opened.
 
-(in-package #:shemittah/visualization)
+(uiop:define-package #:shemittah/visualization/dialog
+  (:use #:cl)
+  (:import-from #:almighty-html
+                #:</>)
+  (:import-from #:shemittah/readings
+                #:shemittah-seder)
+  (:import-from #:shemittah/festivals
+                #:festival-lectionary
+                #:weekday-festival-lectionary)
+  (:import-from #:shemittah/visualization/static
+                #:*readings-script*)
+  (:import-from #:shemittah/visualization/entries
+                #:entry-kind
+                #:timeline-entry-festivals)
+  (:import-from #:shemittah/visualization/labels
+                #:json-array
+                #:json-string)
+  (:import-from #:shemittah/visualization/page
+                #:inline-script
+                #:json-data)
+  (:export #:readings-dialog))
+
+(in-package #:shemittah/visualization/dialog)
 
 (defparameter *reading-fields*
   '((:verses "Torah")

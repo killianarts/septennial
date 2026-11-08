@@ -149,6 +149,8 @@
     (#/setTarget: button controller)
     (#/setAction: button action)
     button))
+#+nil
+(make-instance 'ns:ns-button :with-frame (ns:make-ns-rect 0 0 30 10))
 
 (defun make-main-menu ()
   "A menu bar with an application menu holding Quit (Cmd-Q)."
@@ -163,7 +165,7 @@
     (#/addItem: app-menu quit)
     (#/setSubmenu: app-item app-menu)
     (#/addItem: menubar app-item)
-    menubar))
+    ))
 
 ;;; Keep the controller and delegate alive: target and delegate references
 ;;; are weak.

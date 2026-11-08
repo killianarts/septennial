@@ -9,10 +9,10 @@ each Shabbat's candles, readings and havdalah."
   :depends-on ("calendar" "local-time")
   :pathname "src/shemittah/"
   :serial t
-  :components ((:file "readings")
-               (:file "readings-data")
-               (:file "festivals")
+  :components ((:file "readings-data")
+               (:file "readings")
                (:file "lectionary-data")
+               (:file "festivals")
                (:file "chart")
                (:file "shabbat")
                ;; Last: it re-exports the packages above.
@@ -39,7 +39,6 @@ calendar, and overviews comparing any number of cycles."
                              (:static-file "weekday-toggle.js")
                              (:static-file "overview.js")
                              (:static-file "calendar-overview.js")))
-               (:file "package")
                (:file "static")
                (:file "entries")
                (:file "labels")
@@ -50,7 +49,9 @@ calendar, and overviews comparing any number of cycles."
                (:file "calendar")
                (:file "overview")
                (:file "calendar-overview")
-               (:file "pages")))
+               (:file "pages")
+               ;; Last: it re-exports from the files above.
+               (:file "package")))
 
 (defsystem "shemittah/tests"
   :depends-on ("shemittah" "shemittah/visualization" "fiveam")

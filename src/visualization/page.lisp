@@ -4,7 +4,25 @@
 ;;;; LABEL, TITLE ... -- becomes that tag, so no function here is named for
 ;;;; one.
 
-(in-package #:shemittah/visualization)
+(uiop:define-package #:shemittah/visualization/page
+  (:use #:cl)
+  (:import-from #:almighty-html
+                #:</>
+                #:define-component
+                #:render-to-string)
+  (:import-from #:shemittah/chart
+                #:*reference-cycle*)
+  (:export #:ac-page
+           #:colour-key
+           #:cycle-name
+           #:inline-script
+           #:json-data
+           #:timeline-file
+           #:views
+           #:write-html
+           #:write-html-file))
+
+(in-package #:shemittah/visualization/page)
 
 (define-component ac-page (&key title css children)
   "A whole HTML page titled TITLE, styled by CSS, with CHILDREN its body."

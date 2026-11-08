@@ -1,28 +1,29 @@
 #!/usr/bin/env python3
 """Import the Bet Din Bet El 175-seder table into Lisp data.
 
-Reads the chart at ``data/bimodal.html`` (a copy of
-https://www.betemunah.org/bimodal.html) and writes
+Reads the chart at ``data/tishri83.html`` (a copy of
+https://www.betemunah.org/tishri83.html) and writes
 ``src/shemittah/readings-data.lisp``.
 
-The chart is the source for every date.  It marks two readings read on the
-same Shabbat with one date cell spanning both rows, which the CSV export of
-it lost, so merged cells are expanded here.  The chart has no Remes,
-Matthew or John columns; those come from ``Triennial cycle - Sheet1.csv``,
-matched by seder number.
+The chart is the source for every date and every reading.  It marks two
+readings read on the same Shabbat with one date cell spanning both rows,
+which a CSV export would lose, so merged cells are expanded here.
+
+The one thing it lacks is the section summaries of each seder, which come
+from the earlier chart at ``data/bimodal.html`` (a copy of
+https://www.betemunah.org/bimodal.html), matched by seder number.
 """
 
 from __future__ import annotations
 
-import csv
 import re
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CSV_PATH = ROOT / "Triennial cycle - Sheet1.csv"
-HTML_PATH = ROOT / "data" / "bimodal.html"
+HTML_PATH = ROOT / "data" / "tishri83.html"
+SUMMARY_PATH = ROOT / "data" / "bimodal.html"
 OUT_PATH = ROOT / "src" / "shemittah" / "readings-data.lisp"
 LECTIONARY_PATH = ROOT / "data" / "festivals.html"
 LECTIONARY_OUT = ROOT / "src" / "shemittah" / "lectionary-data.lisp"
@@ -281,6 +282,55 @@ def month_number(month_text: str) -> int:
     return n
 
 
+
+# The Hebrew calendar, enough to tell which dates fall on Shabbat.
+
+MONTH_NAMES = {1: "Nisan", 2: "Iyyar", 3: "Sivan", 4: "Tammuz", 5: "Av", 6: "Elul",
+               7: "Tishri", 8: "Heshvan", 9: "Kislev", 10: "Teveth", 11: "Shevat"}
+MONTH_NUMBERS = {name: n for n, name in MONTH_NAMES.items()} | {"Adar": 12, "Adar I": 12,
+                                                                  "Adar II": 13}
+
+
+def leap(year: int) -> bool:
+    return (7 * year + 1) % 19 < 7
+
+
+def elapsed_days(year: int) -> int:
+    months = (235 * year - 234) // 19
+    parts = 12084 + 13753 * months
+    days = 29 * months + parts // 25920
+    return days + 1 if (3 * (days + 1)) % 7 < 3 else days
+
+
+def new_year(year: int) -> int:
+    ny0, ny1, ny2 = elapsed_days(year - 1), elapsed_days(year), elapsed_days(year + 1)
+    correction = 2 if ny2 - ny1 == 356 else 1 if ny1 - ny0 == 382 else 0
+    return -1373427 + ny1 + correction
+
+
+def month_days(month: int, year: int) -> int:
+    length = new_year(year + 1) - new_year(year)
+    if month in (2, 4, 6, 10, 13) or (month == 12 and not leap(year)):
+        return 29
+    if (month == 8 and length % 10 != 5) or (month == 9 and length % 10 == 3):
+        return 29
+    return 30
+
+
+def absolute(month: int, day: int, year: int) -> int:
+    """The R.D. day number of a Hebrew date, as the calendar library counts."""
+    last = 13 if leap(year) else 12
+    months = (list(range(7, last + 1)) + list(range(1, month))) if month < 7 \
+        else list(range(7, month))
+    return new_year(year) + day - 1 + sum(month_days(m, year) for m in months)
+
+
+def month_name(month: int, year: int) -> str:
+    if month == 12:
+        return "Adar I" if leap(year) else "Adar"
+    return "Adar II" if month == 13 else MONTH_NAMES[month]
+
+
 def parse_dates(cell: str) -> list[tuple[int, int, int, str]]:
     """Return (month, day, year, occasion) for each dated phrase in CELL."""
     if not cell:
@@ -315,12 +365,11 @@ def parse_seder(torah: str) -> tuple[int, str, str] | None:
     else:
         title = ""
         verses = rest
+    # An English gloss may follow the verses: "Genesis 1:1 - 2:3 In the Beginning".
+    last_digit = max((i for i, c in enumerate(verses) if c.isdigit()), default=-1)
+    if any(c.isalpha() for c in verses[last_digit + 1 :]):
+        verses = verses[: last_digit + 1]
     return number, verses, title
-
-
-def load_rows() -> list[list[str]]:
-    text = CSV_PATH.read_text(encoding="utf-8")
-    return list(csv.reader(text.splitlines()))
 
 
 class _TableParser(HTMLParser):
@@ -362,12 +411,14 @@ class _TableParser(HTMLParser):
 
 FOOTNOTE_RE = re.compile(r"\[\d+\]")
 
-# Chart column → CSV column.  CSV columns 7-9 (Remes, Matthew, John) are
-# missing from the chart and filled in from the CSV by MERGE_CSV_COLUMNS.
-# Chart column 2 holds section summaries, which the CSV has no place for;
-# they ride along as an eleventh column, SUMMARY_COLUMN.
-CHART_COLUMNS = (0, 1, 3, 4, 5, 6, 7)
-CHART_SUMMARY = 2
+# Both charts are rearranged into the layout COLLECT reads, that of the CSV
+# the first was exported to: the seder, the two dates, then Psalms, Prophets,
+# Peshat, Luke, Remes, Matthew and John, then the section summary as an
+# eleventh column, SUMMARY_COLUMN.  The summary is the one column the later
+# chart lacks; the earlier chart holds it in its third column, and keeps its
+# Psalms, Prophets, Peshat and Luke in its fourth to seventh.
+SUMMARY_COLUMNS = (0, 1, 3, 4, 5, 6, 7)
+SUMMARY_IN_CHART = 2
 SUMMARY_COLUMN = 10
 
 
@@ -402,27 +453,26 @@ def expand_spans(rows: list[list[dict]]) -> list[list[str]]:
     return grid
 
 
-def load_chart_rows() -> list[list[str]]:
-    """The chart's rows, rearranged into the CSV's column layout."""
+def chart_rows(path: Path) -> list[list[dict]]:
     parser = _TableParser()
-    parser.feed(HTML_PATH.read_bytes().decode("cp1252"))
+    parser.feed(path.read_bytes().decode("cp1252"))
+    return expand_spans(parser.rows)
+
+
+def load_chart_rows() -> list[list[str]]:
+    """The chart's rows, in the layout COLLECT reads and with no summary."""
+    return [(row + [""] * 10)[:10] + [""] for row in chart_rows(HTML_PATH)]
+
+
+def load_summaries() -> dict[int, str]:
+    """Each seder's section summary, from the earlier chart."""
     rows = []
-    for row in expand_spans(parser.rows):
+    for row in chart_rows(SUMMARY_PATH):
         row = row + [""] * (8 - len(row))
-        rows.append([row[i] for i in CHART_COLUMNS] + ["", "", ""]
-                    + [row[CHART_SUMMARY]])
-    return rows
-
-
-MERGE_CSV_COLUMNS = ("remes", "matthew", "john")
-
-
-def merge_csv_columns(sedarim: dict[int, dict]) -> None:
-    """Fill the columns the chart lacks from the CSV, by seder number."""
-    csv_sedarim, _ = collect(load_rows())
-    for number, seder in sedarim.items():
-        for name in MERGE_CSV_COLUMNS:
-            seder[name] = csv_sedarim.get(number, {}).get(name, "")
+        rows.append([row[i] for i in SUMMARY_COLUMNS] + ["", "", ""]
+                    + [row[SUMMARY_IN_CHART]])
+    sedarim, _ = collect(rows)
+    return {n: seder.get("summary", "") for n, seder in sedarim.items()}
 
 
 def dedupe(occurrences: list[dict]) -> list[dict]:
@@ -430,8 +480,7 @@ def dedupe(occurrences: list[dict]) -> list[dict]:
     seen = set()
     out = []
     for rec in occurrences:
-        key = tuple(sorted((k, v) for k, v in rec.items()
-                           if k not in MERGE_CSV_COLUMNS))
+        key = tuple(sorted(rec.items()))
         if key not in seen:
             seen.add(key)
             out.append(rec)
@@ -450,6 +499,7 @@ PAIRED_COLUMNS = (
 def collect(rows: list[list[str]]):
     sedarim: dict[int, dict] = {}
     occurrences: list[dict] = []
+    seder_dates = {1: None, 2: None}
     for row in rows[1:]:
         while len(row) < 10:
             row.append("")
@@ -477,7 +527,15 @@ def collect(rows: list[list[str]]):
                     **paired,
                 }
         for cycle, cell in ((1, row[1]), (2, row[2])):
+            if seder:
+                seder_dates[cycle] = cell
+            elif cell and cell == seder_dates[cycle]:
+                # A reading under a seder, sharing its merged date cell: an
+                # addition to the seder, not a festival of its own.
+                continue
             for month, day, year, occasion in parse_dates(cell):
+                if seder and absolute(month, day, year) % 7 != 6:
+                    continue  # a seder is read on Shabbat; this date is a label
                 rec = {
                     "kind": kind,
                     "cycle": cycle,
@@ -515,11 +573,16 @@ def write_lisp(sedarim: dict[int, dict], occurrences: list[dict]) -> None:
     lines = [
         ";;;; readings-data.lisp --- Bet Din Bet El 175-seder table.",
         ";;;;",
-        ";;;; Generated by scripts/import-shemittah.py from data/bimodal.html,",
-        ';;;; with the Remes, Matthew and John columns taken from',
-        ';;;; "Triennial cycle - Sheet1.csv".  Do not edit by hand.',
+        ";;;; Generated by scripts/import-shemittah.py",
+        ';;;; from data/tishri83.html, with the summaries of data/bimodal.html.',
+        ';;;; Do not edit by hand.',
         "",
-        "(in-package #:shemittah/readings)",
+        "(uiop:define-package #:shemittah/readings-data",
+        "  (:use #:cl)",
+        "  (:export #:*shemittah-seder-table*",
+        "           #:*shemittah-occurrences*))",
+        "",
+        "(in-package #:shemittah/readings-data)",
         "",
         "(defparameter *shemittah-seder-table*",
         "  #(",
@@ -544,7 +607,8 @@ def write_lisp(sedarim: dict[int, dict], occurrences: list[dict]) -> None:
                 extras=extras,
             )
         )
-    lines.append("    ))")
+    lines.append("    )")
+    lines.append('  "The 175 sedarim, indexed by number: a plist of each one\'s readings.")')
     lines.append("")
     lines.append("(defparameter *shemittah-occurrences*")
     lines.append("  '(")
@@ -573,9 +637,8 @@ def write_lisp(sedarim: dict[int, dict], occurrences: list[dict]) -> None:
                     parts.append(":{k} {v}".format(
                         k=name, v=lisp_string(rec[name])))
         lines.append(" ".join(parts) + ")")
-    lines.append("    ))")
-    lines.append("")
-    lines.append("(rebuild-shemittah-index)")
+    lines.append("    )")
+    lines.append('  "Every dated entry of the author\'s chart, 28 Elul 5782 to 6 Tishri 5790.")')
     lines.append("")
     OUT_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -661,9 +724,13 @@ def write_lectionary(entries: list[dict]) -> None:
         ";;;; Generated by scripts/import-shemittah.py from data/festivals.html,",
         ";;;; a copy of https://betemunah.org/festivals.html.  Do not edit by hand.",
         "",
-        "(in-package #:shemittah/festivals)",
+        "(uiop:define-package #:shemittah/lectionary-data",
+        "  (:use #:cl)",
+        "  (:export #:*festival-lectionary*))",
         "",
-        "(setf *festival-lectionary*",
+        "(in-package #:shemittah/lectionary-data)",
+        "",
+        "(defparameter *festival-lectionary*",
         "  '(",
     ]
     for e in entries:
@@ -673,18 +740,25 @@ def write_lectionary(entries: list[dict]) -> None:
                 o=lisp_string(e["occasion"]), t=lisp_string(e["torah"]),
                 a=strings(e["aliyot"]), m=lisp_string(e["maftir"]),
                 p=lisp_string(e["psalms"]), h=strings(e["haftarah"])))
-    lines += ["    ))", ""]
+    lines += [
+        "    )",
+        '  "The author\'s festival lectionary, one plist per occasion with :OCCASION,',
+        ":TORAH, :ALIYOT, :MAFTIR, :PSALMS and :HAFTARAH (a list of alternatives).\")",
+        "",
+    ]
     LECTIONARY_OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def main() -> int:
-    for path in (HTML_PATH, CSV_PATH, LECTIONARY_PATH):
+    for path in (HTML_PATH, SUMMARY_PATH, LECTIONARY_PATH):
         if not path.exists():
             print("missing", path, file=sys.stderr)
             return 1
     sedarim, occurrences = collect(load_chart_rows())
     occurrences = dedupe(occurrences)
-    merge_csv_columns(sedarim)
+    summaries = load_summaries()
+    for number, seder in sedarim.items():
+        seder["summary"] = summaries.get(number, "")
     missing = [n for n in range(1, 176) if n not in sedarim]
     if missing:
         print("missing sedarim", missing, file=sys.stderr)

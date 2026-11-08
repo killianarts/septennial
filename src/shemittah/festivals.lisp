@@ -20,6 +20,8 @@
                 #:hebrew-month-name)
   (:import-from #:calendar/rest-days
                 #:festival-day)
+  (:import-from #:shemittah/lectionary-data
+                #:*festival-lectionary*)
   (:export #:festival-shabbat
            #:*festival-shabbat-readings*
            #:festival-reading
@@ -27,6 +29,10 @@
            #:*festival-lectionary*
            #:*festival-lectionary-occasions*
            #:festival-lectionary
+           #:festival-maftir
+           #:festival-psalms
+           #:festival-prophets
+           #:occasion-haftarah
            #:*weekday-festival-occasions*
            #:weekday-festival
            #:weekday-festival-lectionary
@@ -131,11 +137,6 @@ portion, the one the chart reads.")
            (and (eql 0 (search "Rosh Chodesh" name))
                 (assoc "Rosh Chodesh" *festival-shabbat-readings* :test #'string=)))))
 
-(defvar *festival-lectionary* '()
-  "The author's festival lectionary, one plist per occasion with :OCCASION,
-:TORAH, :ALIYOT, :MAFTIR, :PSALMS and :HAFTARAH (a list of alternatives).
-Set by festival-data.lisp, generated from data/festivals.html.")
-
 (defparameter *festival-lectionary-occasions*
   '(("Rosh HaShana"       "Shabbat Rosh Hashanah, first day")
     ("Yom Kippur"         "Shabbat Yom Kippur morning" "Yom Kippur afternoon")
@@ -178,6 +179,97 @@ NIL when the lectionary has none."
 seder on the Shabbat ABSOLUTE, or NIL when the seder is read."
   (mapcar (lambda (name) (cons name (festival-reading name)))
           (festival-shabbat absolute)))
+
+;;; The readings beside a festival's Torah, as the chart prints them.
+;;;
+;;; The lectionary lists a haftarah as a list of lines: Sephardi and Ashkenazi
+;;; variants, readings of another day, and sometimes a note.  The chart
+;;; reads the Sephardi one, as the author's does.
+
+(defun scripture-p (string)
+  "True when STRING is a bare reference such as \"Numbers 28:16 - 28:25\":
+it ends in a digit and has nothing but reference punctuation after its
+first digit."
+  (let ((digit (position-if #'digit-char-p string)))
+    (and digit
+         (digit-char-p (char string (1- (length string))))
+         (every (lambda (c) (or (digit-char-p c) (find c ":-, ;+")))
+                (subseq string digit)))))
+
+(defun strip-label (line)
+  "LINE without a leading label such as \"Sephardim: \"."
+  (let ((colon (search ": " line)))
+    (if (and colon (notany #'digit-char-p (subseq line 0 colon)))
+        (subseq line (+ colon 2))
+        line)))
+
+(defun haftarah-reading (entry &optional name)
+  "The haftarah of the lectionary ENTRY as one string, or NIL: its first
+line, and the lines after one ending in a semicolon.  Of Sukkot's two
+readings, the first day's is for NAME \"Sukkot\" and the second's for
+\"Sukkot II\"."
+  (let ((second-day (and name (search "II" name)))
+        (parts '()))
+    (flet ((continues-p (line)
+             (let ((line (string-right-trim " " line)))
+               (and (plusp (length line))
+                    (char= #\; (char line (1- (length line))))))))
+      (loop for (line . more) on (remove-if (lambda (line)
+                                              (eql 0 (search (if second-day
+                                                                 "If first day"
+                                                                 "If second day")
+                                                             line)))
+                                            (getf entry :haftarah))
+            do (push (string-right-trim "; " (strip-label line)) parts)
+            while (and more (continues-p line))))
+    (when parts
+      (format nil "~{~a~^; ~}" (nreverse parts)))))
+
+(defun first-entry-with (key name)
+  (loop for entry in (festival-lectionary name)
+        for value = (getf entry key)
+        when (and value (plusp (length value))) return entry))
+
+(defun festival-maftir (name)
+  "The maftir of the festival NAME on Shabbat when it is a reference, or NIL."
+  (let ((maftir (getf (first (festival-lectionary name)) :maftir)))
+    (and maftir (scripture-p maftir) maftir)))
+
+(defun festival-psalms (name)
+  "The psalm the lectionary gives the festival NAME on Shabbat, or NIL."
+  (getf (first-entry-with :psalms name) :psalms))
+
+(defun festival-prophets (name)
+  "The haftarah the lectionary gives the festival NAME on Shabbat, or NIL."
+  (let ((entry (first-entry-with :haftarah name)))
+    (and entry (haftarah-reading entry name))))
+
+(defparameter *occasion-haftarah-entries*
+  '(("Shabbat Shuvah"  . "Shabbat Shuvah")
+    ("Shabbat HaGadol" . "Shabbat Ha-Gadol")
+    ("1st Sabbath of Penitence" . "Shabbat immediately after 17th of Tammuz")
+    ("2nd Sabbath of Penitence" . "Last Shabbat of Tammuz")
+    ("3rd Sabbath of Penitence" . "Shabbat before Tisha")
+    ("Shabbat Chazon"  . "Shabbat before Tisha")
+    ("Shabbat Nachamu" . "1st Shabbat of Consolation")
+    ("1st Sabbath of Consolation" . "1st Shabbat of Consolation")
+    ("2nd Sabbath of Consolation" . "2nd Shabbat of Consolation")
+    ("3rd Sabbath of Consolation" . "3rd Shabbat of Consolation")
+    ("4th Sabbath of Consolation" . "4th Shabbat of Consolation")
+    ("5th Sabbath of Consolation" . "5th Shabbat of Consolation")
+    ("6th Sabbath of Consolation" . "6th Shabbat of Consolation")
+    ("7th Sabbath of Consolation" . "7th Shabbat of Consolation"))
+  "For each name OCCASIONS-ON gives a Shabbat that keeps its seder but
+changes its haftarah, the start of its lectionary occasion.")
+
+(defun occasion-haftarah (name)
+  "The haftarah that replaces the seder's on a Shabbat OCCASIONS-ON names
+NAME, or NIL when it does not replace it."
+  (let* ((prefix (cdr (assoc name *occasion-haftarah-entries* :test #'string=)))
+         (entry (and prefix
+                     (find-if (lambda (e) (eql 0 (search prefix (getf e :occasion))))
+                              *festival-lectionary*))))
+    (and entry (haftarah-reading entry))))
 
 ;;; Festival readings on weekdays.
 ;;;

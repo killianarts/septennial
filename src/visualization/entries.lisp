@@ -7,7 +7,54 @@
 ;;;; portions come from the author's festival lectionary, since the chart's
 ;;;; own festival rows run several festivals' readings together.
 
-(in-package #:shemittah/visualization)
+(uiop:define-package #:shemittah/visualization/entries
+  (:use #:cl)
+  (:import-from #:calendar/gregorian
+                #:gregorian-from-absolute)
+  (:import-from #:calendar/hebrew
+                #:absolute-from-hebrew
+                #:hebrew-from-absolute)
+  (:import-from #:shemittah/readings
+                #:shemittah-reading
+                #:torah-reading-seder)
+  (:import-from #:shemittah/festivals
+                #:festival-shabbat
+                #:festival-shabbat-readings
+                #:occasions-on
+                #:weekday-festival
+                #:weekday-festival-reading)
+  (:import-from #:shemittah/chart
+                #:*reference-cycle*
+                #:chart-round-slots
+                #:chart-rounds
+                #:chart-slot-absolute
+                #:chart-slot-festival
+                #:chart-slot-sedarim
+                #:cycle-start-year
+                #:round-end
+                #:round-position
+                #:round-start
+                #:shemittah-chart)
+  (:export #:*cycle-rounds-cache*
+           #:*overview-cycles*
+           #:cycle-rounds
+           #:entry-kind
+           #:round-month
+           #:timeline-entries
+           #:timeline-entry
+           #:timeline-entry-absolute
+           #:timeline-entry-cycle
+           #:timeline-entry-festivals
+           #:timeline-entry-gregorian-date
+           #:timeline-entry-hebrew-date
+           #:timeline-entry-occasions
+           #:timeline-entry-p
+           #:timeline-entry-round
+           #:timeline-entry-sedarim
+           #:weekday-entries
+           #:weekday-p))
+
+(in-package #:shemittah/visualization/entries)
 
 (defstruct (timeline-entry (:constructor %make-timeline-entry))
   "One Shabbat.  SEDARIM are the seder numbers read, or FESTIVALS the

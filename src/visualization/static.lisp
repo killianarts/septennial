@@ -4,7 +4,19 @@
 ;;;; what they are, and read in when the system loads.  Every page carries
 ;;;; its own copy inline, so a page is a single file that opens anywhere.
 
-(in-package #:shemittah/visualization)
+(uiop:define-package #:shemittah/visualization/static
+  (:use #:cl)
+  (:export #:*calendar-overview-css*
+           #:*calendar-overview-script*
+           #:*chart-css*
+           #:*links-script*
+           #:*overview-css*
+           #:*overview-script*
+           #:*readings-script*
+           #:*timeline-css*
+           #:*weekday-toggle-script*))
+
+(in-package #:shemittah/visualization/static)
 
 (defun asset (name)
   "The text of the file NAME in src/visualization/assets/."

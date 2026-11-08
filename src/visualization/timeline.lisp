@@ -15,7 +15,54 @@
 ;;;;            so Tishri of round 1 sits beside Nisan of round 2, and a
 ;;;;            curve joins each seder's two readings
 
-(in-package #:shemittah/visualization)
+(uiop:define-package #:shemittah/visualization/timeline
+  (:use #:cl)
+  (:import-from #:almighty-html
+                #:</>)
+  (:import-from #:calendar/utils
+                #:extract-day
+                #:extract-month
+                #:extract-year)
+  (:import-from #:shemittah/readings
+                #:shemittah-seder)
+  (:import-from #:shemittah/chart
+                #:*reference-cycle*
+                #:round-start)
+  (:import-from #:shemittah/visualization/static
+                #:*links-script*)
+  (:import-from #:shemittah/visualization/entries
+                #:entry-kind
+                #:round-month
+                #:timeline-entry-absolute
+                #:timeline-entry-cycle
+                #:timeline-entry-festivals
+                #:timeline-entry-gregorian-date
+                #:timeline-entry-hebrew-date
+                #:timeline-entry-occasions
+                #:timeline-entry-round
+                #:timeline-entry-sedarim
+                #:weekday-p)
+  (:import-from #:shemittah/visualization/labels
+                #:gregorian-label
+                #:hebrew-label
+                #:month-label
+                #:month-name
+                #:weekday-name
+                #:year-label)
+  (:import-from #:shemittah/visualization/page
+                #:colour-key
+                #:cycle-name
+                #:inline-script
+                #:views)
+  (:export #:cycle-timeline
+           #:entry-data
+           #:entry-label
+           #:entry-tags
+           #:page-header
+           #:rounds-timeline
+           #:year-bar))
+
+(in-package #:shemittah/visualization/timeline)
 
 ;;; A card.
 

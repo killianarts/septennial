@@ -1,6 +1,45 @@
 ;;;; pages.lisp --- The pages of one cycle, and every page written at once.
 
-(in-package #:shemittah/visualization)
+(uiop:define-package #:shemittah/visualization/pages
+  (:use #:cl)
+  (:import-from #:almighty-html
+                #:</>)
+  (:import-from #:shemittah/chart
+                #:*reference-cycle*
+                #:cycle-start-year)
+  (:import-from #:shemittah/visualization/static
+                #:*timeline-css*
+                #:*weekday-toggle-script*)
+  (:import-from #:shemittah/visualization/entries
+                #:*cycle-rounds-cache*
+                #:*overview-cycles*
+                #:timeline-entries
+                #:timeline-entry-absolute
+                #:weekday-entries)
+  (:import-from #:shemittah/visualization/page
+                #:ac-page
+                #:cycle-name
+                #:inline-script
+                #:timeline-file
+                #:write-html
+                #:write-html-file)
+  (:import-from #:shemittah/visualization/dialog
+                #:readings-dialog)
+  (:import-from #:shemittah/visualization/timeline
+                #:cycle-timeline
+                #:page-header
+                #:rounds-timeline)
+  (:import-from #:shemittah/visualization/calendar
+                #:calendar-layout)
+  (:import-from #:shemittah/visualization/overview
+                #:write-overview-html)
+  (:import-from #:shemittah/visualization/calendar-overview
+                #:write-calendar-overview-html)
+  (:export #:format-timeline-html
+           #:write-timeline-html
+           #:write-timelines))
+
+(in-package #:shemittah/visualization/pages)
 
 (defun format-timeline-html (&key (layout :cycle) (stream *standard-output*) links
                                (year *reference-cycle*) cycles)

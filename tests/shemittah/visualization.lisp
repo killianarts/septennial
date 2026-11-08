@@ -213,10 +213,10 @@ reads every seder once, in order, in each round."
                entries))))
 
 (test pages-per-cycle
-  (is (equal "timeline-two-rounds.html" (shemittah/visualization::timeline-file :rounds 5783)))
-  (is (equal "timeline-two-rounds-5790.html" (shemittah/visualization::timeline-file :rounds 5790)))
-  (is (equal "timeline-seven-years-5790.html" (shemittah/visualization::timeline-file :cycle 5790)))
-  (is (equal "timeline-overview.html" (shemittah/visualization::timeline-file :overview 5790)))
+  (is (equal "timeline-two-rounds.html" (shemittah/visualization/page:timeline-file :rounds 5783)))
+  (is (equal "timeline-two-rounds-5790.html" (shemittah/visualization/page:timeline-file :rounds 5790)))
+  (is (equal "timeline-seven-years-5790.html" (shemittah/visualization/page:timeline-file :cycle 5790)))
+  (is (equal "timeline-overview.html" (shemittah/visualization/page:timeline-file :overview 5790)))
   (let ((html (with-output-to-string (out)
                 (format-timeline-html :layout :cycle :year 5790 :stream out :links t
                                       :cycles '(5783 5790 5797)))))
@@ -311,8 +311,8 @@ every day with a reading opening the dialog."
     (is (search "<dialog id=\"readings\"" html))))
 
 (test calendar-pages
-  (is (equal "timeline-calendar.html" (shemittah/visualization::timeline-file :calendar 5783)))
-  (is (equal "timeline-calendar-5790.html" (shemittah/visualization::timeline-file :calendar 5790))))
+  (is (equal "timeline-calendar.html" (shemittah/visualization/page:timeline-file :calendar 5783)))
+  (is (equal "timeline-calendar-5790.html" (shemittah/visualization/page:timeline-file :calendar 5790))))
 
 ;;; The calendar overview.
 
@@ -343,7 +343,7 @@ every day with a reading opening the dialog."
 
 (test calendar-overview-in-the-views
   (is (equal "timeline-calendar-overview.html"
-             (shemittah/visualization::timeline-file :calendar-overview 5790)))
+             (shemittah/visualization/page:timeline-file :calendar-overview 5790)))
   (let ((html (with-output-to-string (out)
                 (format-timeline-html :layout :calendar :year 5790 :stream out :links t
                                       :cycles '(5783 5790)))))

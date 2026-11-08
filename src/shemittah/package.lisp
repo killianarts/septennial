@@ -42,9 +42,13 @@
                 #:*festival-shabbat-readings*
                 #:*weekday-festival-occasions*
                 #:festival-lectionary
+                #:festival-maftir
+                #:festival-prophets
+                #:festival-psalms
                 #:festival-reading
                 #:festival-shabbat
                 #:festival-shabbat-readings
+                #:occasion-haftarah
                 #:occasions-on
                 #:weekday-festival
                 #:weekday-festival-lectionary

@@ -1,9 +1,9 @@
-;;;; package.lisp --- The SHEMITTAH/VISUALIZATION package.
+;;;; package.lisp --- The SHEMITTAH/VISUALIZATION facade package.
 ;;;;
 ;;;; Pages that show the septennial cycle: the author's chart rebuilt for
 ;;;; any cycle, the timelines, the calendar, and the overviews of many
-;;;; cycles.  One package across the module's files, which share the
-;;;; entries, the labels and the readings dialog.
+;;;; cycles.  Each file is its own package, SHEMITTAH/VISUALIZATION/ and the
+;;;; file's name, importing what it uses from the files before it:
 ;;;;
 ;;;;   static.lisp             the pages' stylesheets and scripts, from assets/
 ;;;;   entries.lisp            one entry per Shabbat or weekday festival
@@ -22,55 +22,43 @@
 ;;;; stylesheets, the scripts and the JSON the scripts read are the only
 ;;;; things passed through unescaped, with RAW!; JSON-STRING keeps the JSON
 ;;;; from closing its <script> early.
+;;;;
+;;;; This package exports only what a caller needs: the entries, and the
+;;;; functions that write each page.  Unlike the CALENDAR and SHEMITTAH
+;;;; facades it does not re-export its sub-packages whole, since most of
+;;;; what they export is shared only between the files.  It must be loaded
+;;;; last.
 
 (uiop:define-package #:shemittah/visualization
   (:use #:cl)
-  (:import-from #:almighty-html
-                #:</>
-                #:define-component
-                #:render-to-string)
-  (:import-from #:calendar/utils
-                #:extract-day
-                #:extract-month
-                #:extract-year)
-  (:import-from #:calendar/gregorian
-                #:gregorian-from-absolute)
-  (:import-from #:calendar/hebrew
-                #:absolute-from-hebrew
-                #:hebrew-from-absolute
-                #:hebrew-month-name
-                #:last-day-of-hebrew-month
-                #:last-month-of-hebrew-year)
-  (:import-from #:shemittah/readings
-                #:shemittah-reading
-                #:shemittah-seder
-                #:torah-reading-seder)
-  (:import-from #:shemittah/festivals
-                #:festival-lectionary
-                #:festival-reading
-                #:festival-shabbat
-                #:festival-shabbat-readings
-                #:occasions-on
-                #:weekday-festival
-                #:weekday-festival-lectionary
-                #:weekday-festival-reading)
-  (:import-from #:shemittah/chart
-                #:*reference-cycle*
-                #:chart-next-start
-                #:chart-opening
-                #:chart-round-slots
-                #:chart-rounds
-                #:chart-slot-absolute
-                #:chart-slot-festival
-                #:chart-slot-hebrew-date
-                #:chart-slot-occasions
-                #:chart-slot-sedarim
-                #:chart-start-year
-                #:cycle-start-year
-                #:round-end
-                #:round-position
-                #:round-start
-                #:shemittah-chart)
+  (:import-from #:shemittah/visualization/entries
+                #:*overview-cycles*
+                #:cycle-rounds
+                #:timeline-entries
+                #:timeline-entry
+                #:timeline-entry-absolute
+                #:timeline-entry-cycle
+                #:timeline-entry-festivals
+                #:timeline-entry-gregorian-date
+                #:timeline-entry-hebrew-date
+                #:timeline-entry-occasions
+                #:timeline-entry-p
+                #:timeline-entry-round
+                #:timeline-entry-sedarim
+                #:weekday-entries)
+  (:import-from #:shemittah/visualization/chart
+                #:format-chart-html
+                #:write-chart-html)
+  (:import-from #:shemittah/visualization/overview
+                #:format-overview-html
+                #:write-overview-html)
+  (:import-from #:shemittah/visualization/calendar-overview
+                #:format-calendar-overview-html
+                #:write-calendar-overview-html)
+  (:import-from #:shemittah/visualization/pages
+                #:format-timeline-html
+                #:write-timeline-html
+                #:write-timelines)
   (:export #:format-chart-html
            #:write-chart-html
            #:timeline-entries

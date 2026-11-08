@@ -5,9 +5,9 @@
 ;;;; (twice per seven-year shemittah).  Festival and special-Shabbat
 ;;;; leinings interrupt that sequence.
 ;;;;
-;;;; The dated table in readings-data.lisp covers 28 Elul 5782 through
-;;;; 6 Tishri 5790.  Lookup is by the Saturday on or after the given
-;;;; date.
+;;;; The dated table, generated into its own package in readings-data.lisp,
+;;;; covers 28 Elul 5782 through 6 Tishri 5790.  Lookup is by the Saturday
+;;;; on or after the given date.
 
 (uiop:define-package #:shemittah/readings
   (:use #:cl)
@@ -18,6 +18,9 @@
                 #:kday-on-or-before)
   (:import-from #:calendar/gregorian
                 #:absolute-from-gregorian)
+  (:import-from #:shemittah/readings-data
+                #:*shemittah-occurrences*
+                #:*shemittah-seder-table*)
   (:import-from #:calendar/hebrew
                 #:absolute-from-hebrew
                 #:hebrew-leap-year
@@ -122,8 +125,6 @@ first entry."
             (or (%torah-reading-verses reading)
                 (%torah-reading-occasion reading)))))
 
-(defvar *shemittah-seder-table*)
-(defvar *shemittah-occurrences*)
 (defvar *shemittah-index* (make-hash-table :test #'eql)
   "Absolute date → list of TORAH-READING.")
 
@@ -173,6 +174,8 @@ first entry."
              (setf (gethash k *shemittah-index*) (nreverse v)))
            *shemittah-index*)
   *shemittah-index*)
+
+(rebuild-shemittah-index)
 
 (defun guess-calendar (date)
   "Hebrew if the year is 4000 or later, otherwise Gregorian."

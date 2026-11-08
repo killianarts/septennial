@@ -23,7 +23,11 @@
                 #:chart-slot-sedarim
                 #:cycle-start-year
                 #:festival-lectionary
+                #:festival-maftir
+                #:festival-prophets
+                #:festival-psalms
                 #:festival-shabbat
+                #:occasion-haftarah
                 #:occasions-on
                 #:shemittah-chart
                 #:shemittah-reading
@@ -176,6 +180,49 @@ read on 16 Adar II, a month and a day before its place in the chart."
     ;; Sedarim read together share one date cell, which spans more than two
     ;; rows when a festival of the other round falls between them.
     (is (= pairs (count-matches html "rowspan=")))))
+
+(test festival-rows-carry-the-festivals-readings
+  "A festival's row holds its Torah, maftir, psalm and haftarah, so the
+chart needs no other for the special readings."
+  (let ((html (with-output-to-string (out)
+                (format-chart-html (shemittah-chart 5783) out))))
+    (dolist (text '("Maftir: Deuteronomy 25:17 - 25:19" "Psalms 109"
+                    "I Samuel 15:1 - 15:34" ; Zachor
+                    "Isaiah 66:1 - 66:24"   ; Rosh Chodesh
+                    "Zechariah 14:1 - 14:21" ; Sukkot
+                    "Maftir: Numbers 28:16 - 28:25"))
+      (is (search text html) "~a missing" text))))
+
+(test festival-readings-take-the-first-reading-of-the-lectionary
+  (is (equal "Zechariah 14:1 - 14:21" (festival-prophets "Sukkot")))
+  (is (equal "I Kings 8:2 - 8:21" (festival-prophets "Sukkot II")))
+  (is (equal "I Kings 8:54 - 8:66" (festival-prophets "Shemini Atzeret")))
+  (is (equal "II Kings 11:17 - 12:17" (festival-prophets "Shabbat Shekalim")))
+  (is (equal "Psalms 49" (festival-psalms "Shabbat Shekalim")))
+  (is (null (festival-psalms "Rosh HaShana")))
+  (is (equal "Numbers 28:16 - 28:25" (festival-maftir "Pesach")))
+  ;; Prose is not a reference.
+  (is (null (festival-maftir "Shabbat Shekalim")))
+  (is (null (festival-maftir "Chol HaMoed Sukkot")))
+  (is (null (festival-prophets "Hoshana Rabbah"))))
+
+(test haftarah-swaps-of-shabbatot-that-keep-their-seder
+  (is (equal "Hosea 14:2 - 14:10; Micah 7:18 - 7:20" (occasion-haftarah "Shabbat Shuvah")))
+  (is (equal "Malachi 3:4 - 3:24" (occasion-haftarah "Shabbat HaGadol")))
+  (is (equal "Isaiah 1:1 - 1:27" (occasion-haftarah "Shabbat Chazon")))
+  (is (equal (occasion-haftarah "Shabbat Chazon")
+             (occasion-haftarah "3rd Sabbath of Penitence")))
+  (is (equal (occasion-haftarah "Shabbat Nachamu")
+             (occasion-haftarah "1st Sabbath of Consolation")))
+  (is (equal "Isaiah 61:10 - 63:9" (occasion-haftarah "7th Sabbath of Consolation")))
+  (is (null (occasion-haftarah "Shabbat Mevarchim"))))
+
+(test chart-prints-the-haftarah-swaps
+  (let ((html (with-output-to-string (out)
+                (format-chart-html (shemittah-chart 5783) out))))
+    (is (search "*Malachi 3:4 - 3:24 (Shabbat HaGadol)" html))
+    (is (search "*Isaiah 1:1 - 1:27 (Shabbat Chazon)" html))
+    (is (search "*Isaiah 40:1 - 40:26 (Shabbat Nachamu)" html))))
 
 (defun count-matches (string pattern)
   (loop for start = 0 then (+ found (length pattern))
