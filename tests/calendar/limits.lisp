@@ -101,24 +101,36 @@ of it.  A check that only asked whether DST was missing would pass it.")
   (let ((day (absolute-from-gregorian (list 6 15 year))))
     (values (candle-lighting-for (kday-on-or-before (+ day 6) 6) location))))
 
-;;; Issue 1: local-time parses only the TZif v1 block, so the transition
-;;; table stops in 2037 and daylight saving silently stops being applied.
+;;; Issue 1: tzdata lists transitions only to 2037 and states the rest as a
+;;; POSIX TZ rule in each file's footer.  A reader that ignores the footer
+;;; freezes every zone in its 2037 state and silently stops applying DST.
 
-(defun last-transition-year (zone-name)
-  (let ((transitions (local-time::timezone-transitions (tz zone-name))))
-    (when (plusp (length transitions))
-      (nth-value 6 (lt:decode-timestamp
-                    (lt:unix-to-timestamp (aref transitions (1- (length transitions))))
-                    :timezone lt:+utc-zone+)))))
+(defun monthly-offsets (zone year)
+  "ZONE's UTC offset in seconds at noon UTC on the 15th of each month of
+YEAR.  The 15th keeps clear of every transition date these zones use."
+  (loop for month from 1 to 12
+        collect (lt:timestamp-subtimezone
+                 (lt:encode-timestamp 0 0 0 12 15 month year
+                                      :timezone lt:+utc-zone+)
+                 (tz zone))))
 
-(test timezone-transitions-reach-past-2100
-  "Zone rules repeat forever; the table should not simply stop."
-  (dolist (entry *zones*)
-    (let* ((zone (first entry))
-           (last (last-transition-year zone)))
-      (known-defect (and last (>= last 2100))
-                    "~a: last transition is ~a, nothing after it"
-                    zone (or last "none")))))
+(test offsets-past-2100-follow-the-zone-rules
+  "Zone rules repeat forever.  With no rule change scheduled, every month of
+a year past 2100 should carry the same offset as that month in 2030, which
+is inside the transition table."
+  (let ((reference-year 2030))
+    (dolist (entry *zones*)
+      (let* ((zone (first entry))
+             (expected (monthly-offsets zone reference-year)))
+        (dolist (year '(2101 2250 2400))
+          (let* ((actual (monthly-offsets zone year))
+                 (month (mismatch expected actual)))
+            (known-defect (null month)
+                          "~a: ~d-~2,'0d is at ~@d s, but ~d-~2,'0d is at ~@d s"
+                          zone year (and month (1+ month))
+                          (and month (nth month actual))
+                          reference-year (and month (1+ month))
+                          (and month (nth month expected)))))))))
 
 (defun daylight-pattern (zone year)
   "Whether each month of YEAR is on daylight time in ZONE, as a list."
