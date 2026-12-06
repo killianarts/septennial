@@ -7,7 +7,7 @@
 French Revolutionary and Old Hindu calendars, pivoting on absolute (R.D.)
 day numbers.  After Dershowitz and Reingold.  Also sunrise, sunset, the
 festivals, and candle lighting and havdalah."
-  :depends-on ("local-time")
+  :depends-on ("almighty-toki")
   :pathname "src/calendar/"
   :serial t
   :components ((:file "utils")

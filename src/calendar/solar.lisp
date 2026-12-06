@@ -13,7 +13,9 @@
 ;;;;
 ;;;; The search itself returns Universal Time.  Civil local time, including
 ;;;; daylight saving, is applied afterwards from an IANA timezone via
-;;;; local-time.  Longitude is not a timezone.
+;;;; almighty-toki (nicknamed AT here), which reads the zone files' POSIX
+;;;; footer rule past their last transition and local mean time before
+;;;; their first.  Longitude is not a timezone.
 ;;;;
 ;;;; DATE arguments are Gregorian (month day year), like the rest of
 ;;;; this system.  LATITUDE is signed degrees, north positive;
@@ -28,7 +30,7 @@
   (:import-from #:calendar/gregorian
                 #:absolute-from-gregorian
                 #:gregorian-from-absolute)
-  (:local-nicknames (#:lt #:local-time))
+  (:local-nicknames (#:at #:almighty-toki))
   (:export #:*solar-error*
            #:*sunset-depression*
            #:*default-candle-minutes*
@@ -100,7 +102,7 @@ and season; a minute opinion is a flat offset from sunset at
 (defstruct (location (:constructor %make-location)
                      (:conc-name location-))
   "An observer: signed LATITUDE (north +) and LONGITUDE (east +) in
-degrees, an IANA TIMEZONE name or local-time timezone object, and an
+degrees, an IANA TIMEZONE name or almighty-toki timezone object, and an
 optional NAME."
   latitude
   longitude
@@ -480,28 +482,28 @@ UT-HOURS may lie outside [0, 24).  DATE's day is truncated to an integer."
                        (truncate (extract-day date))
                        (extract-year date)))
                 day-offset))
-          (lt:encode-timestamp 0 sec minute hour day month year
-                               :timezone lt:+utc-zone+))))))
+          (at:encode-timestamp 0 sec minute hour day month year
+                               :timezone at:+utc-zone+))))))
 
 (defvar *timezones-loaded* nil)
 
 (defun ensure-timezones ()
   (unless *timezones-loaded*
-    (lt:reread-timezone-repository)
+    (at:reread-timezone-repository)
     (setf *timezones-loaded* t)))
 
 (defun canonicalize-timezone (timezone)
-  "Turn NIL, an IANA name, or a local-time timezone into a timezone object."
-  (cond ((null timezone) lt:+utc-zone+)
+  "Turn NIL, an IANA name, or an almighty-toki timezone into a timezone object."
+  (cond ((null timezone) at:+utc-zone+)
         ((stringp timezone)
          (ensure-timezones)
-         (or (lt:find-timezone-by-location-name timezone)
+         (or (at:find-timezone-by-location-name timezone)
              (error "Unknown IANA timezone ~S" timezone)))
         (t timezone)))
 
 (defun timestamp-on-date-p (timestamp date timezone)
   (multiple-value-bind (nsec ss mm hh day month year)
-      (lt:decode-timestamp timestamp :timezone timezone)
+      (at:decode-timestamp timestamp :timezone timezone)
     (declare (ignore nsec ss mm hh))
     (and (= month (extract-month date))
          (= day (truncate (extract-day date)))
@@ -522,9 +524,9 @@ date (date-line edge) or UT-HOURS is NIL."
   "Local sunrise, sunset and daylight on Gregorian DATE at LATITUDE, LONGITUDE.
 
 Returns (VALUES SUNRISE SUNSET DAYLIGHT-HOURS).  SUNRISE and SUNSET are
-local-time timestamps (UTC instants) or NIL if the sun does not rise or
+almighty-toki timestamps (UTC instants) or NIL if the sun does not rise or
 set.  Decode them in TIMEZONE for civil clock time.  TIMEZONE is an IANA
-name such as \"America/New_York\", a local-time timezone, or NIL for UTC.
+name such as \"America/New_York\", an almighty-toki timezone, or NIL for UTC.
 
 DEPRESSION is the sun's altitude in degrees at the contact; see
 *SUNSET-DEPRESSION*."
@@ -556,7 +558,7 @@ Friday or erev chag; this function always subtracts the offset."
   (let ((set (sunset date latitude longitude
                      :timezone timezone :depression depression)))
     (when set
-      (lt:timestamp- set minutes :minute))))
+      (at:timestamp- set minutes :minute))))
 
 (defun havdalah-opinion (opinion)
   "Resolve OPINION to (VALUES DEPRESSION MINUTES); exactly one is non-NIL.
@@ -581,7 +583,7 @@ nightfall may cross midnight; that is a valid result, not an error."
                 :timezone timezone :depression depression)
         (let ((set (sunset date latitude longitude :timezone timezone)))
           (when set
-            (lt:timestamp+ set minutes :minute))))))
+            (at:timestamp+ set minutes :minute))))))
 
 (defun sunrise-at (date location &key (depression *sunset-depression*))
   (sunrise date (location-latitude location) (location-longitude location)

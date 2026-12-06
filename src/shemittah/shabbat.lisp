@@ -6,8 +6,8 @@
 ;;;; ordinary practical answer -- when do candles go, what do we read, when
 ;;;; is havdalah -- has to convert between four representations by hand:
 ;;;; absolute days for the cycle, Gregorian (month day year) for the solar
-;;;; code, Hebrew for the date itself, and local-time timestamps for the
-;;;; clock.
+;;;; code, Hebrew for the date itself, and almighty-toki timestamps for
+;;;; the clock.
 ;;;;
 ;;;; OBSERVANCE returns a whole run of rest days, as CALENDAR/REST-DAYS
 ;;;; defines them; SHABBAT is the common special case, and reports the
@@ -53,7 +53,7 @@
                 #:torah-reading-seder
                 #:torah-reading-torah
                 #:torah-reading-verses)
-  (:local-nicknames (#:lt #:local-time))
+  (:local-nicknames (#:at #:almighty-toki))
   (:export #:*default-location*
            ;; The summaries.
            #:observance
@@ -200,7 +200,7 @@ are filled in."
   "Everything this system knows about one Shabbat.
 
 ABSOLUTE is the Saturday; EREV-DATE is the Friday before it, as a
-Gregorian (month day year).  CANDLES and HAVDALAH are local-time
+Gregorian (month day year).  CANDLES and HAVDALAH are almighty-toki
 timestamps -- UTC instants, to be decoded in the location's timezone -- or
 NIL when no LOCATION was given or the sun does not set there that day.
 READING is the list of readings read that day, as from SHEMITTAH-READING --
@@ -277,7 +277,7 @@ NIL and only the date and the readings are filled in."
   "Civil HH:MM of TIMESTAMP at LOCATION, or NIL."
   (when timestamp
     (multiple-value-bind (nsec sec minute hour)
-        (lt:decode-timestamp
+        (at:decode-timestamp
          timestamp
          :timezone (calendar/solar::canonicalize-timezone
                     (location-timezone location)))

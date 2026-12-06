@@ -25,7 +25,7 @@
                 #:sunrise-sunset
                 #:sunset
                 #:sunset-at)
-  (:local-nicknames (#:lt #:local-time)))
+  (:local-nicknames (#:at #:almighty-toki)))
 
 (in-package #:calendar/solar-tests)
 
@@ -37,7 +37,7 @@
 (defun local-hm (timestamp timezone)
   "Civil (hour minute) of TIMESTAMP in TIMEZONE."
   (multiple-value-bind (nsec ss mm hh)
-      (lt:decode-timestamp timestamp :timezone (calendar/solar::canonicalize-timezone timezone))
+      (at:decode-timestamp timestamp :timezone (calendar/solar::canonicalize-timezone timezone))
     (declare (ignore nsec ss))
     (list hh mm)))
 
@@ -47,7 +47,7 @@
 
 (defun minutes-after (later earlier)
   "Whole minutes from EARLIER to LATER."
-  (round (lt:timestamp-difference later earlier) 60))
+  (round (at:timestamp-difference later earlier) 60))
 
 ;;; New York City.
 
@@ -146,12 +146,12 @@
     (let ((geonim (tzeit :geonim))
           (standard (tzeit :standard))
           (tam (tzeit :rabbeinu-tam)))
-      (is (lt:timestamp< geonim standard))
-      (is (lt:timestamp< standard tam)))))
+      (is (at:timestamp< geonim standard))
+      (is (at:timestamp< standard tam)))))
 
 (test havdalah-standard-is-eight-and-a-half-degrees
   "A degree opinion is exactly sunset at that depression."
-  (is (lt:timestamp= (havdalah '(9 19 2026) *nyc-lat* *nyc-lon*
+  (is (at:timestamp= (havdalah '(9 19 2026) *nyc-lat* *nyc-lon*
                                :timezone *nyc-tz* :opinion :standard)
                      (sunset '(9 19 2026) *nyc-lat* *nyc-lon*
                              :timezone *nyc-tz* :depression -8.5d0))))
@@ -200,7 +200,7 @@ longest at the solstice; a minute opinion does not move."
                            :timezone *nyc-tz* :opinion :no-such-opinion)))
 
 (test havdalah-defaults-to-standard
-  (is (lt:timestamp= (havdalah '(9 19 2026) *nyc-lat* *nyc-lon* :timezone *nyc-tz*)
+  (is (at:timestamp= (havdalah '(9 19 2026) *nyc-lat* *nyc-lon* :timezone *nyc-tz*)
                      (havdalah '(9 19 2026) *nyc-lat* *nyc-lon*
                                :timezone *nyc-tz* :opinion :standard))))
 

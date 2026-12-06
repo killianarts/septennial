@@ -29,7 +29,7 @@
                 #:shabbat-day-p
                 #:yom-tov
                 #:yom-tov-p)
-  (:local-nicknames (#:lt #:local-time)))
+  (:local-nicknames (#:at #:almighty-toki)))
 
 (in-package #:calendar/rest-days-tests)
 
@@ -46,7 +46,7 @@
 
 (defun local-hm (timestamp)
   (multiple-value-bind (nsec ss mm hh)
-      (lt:decode-timestamp
+      (at:decode-timestamp
        timestamp
        :timezone (calendar/solar::canonicalize-timezone
                   (location-timezone *nyc*)))
@@ -180,7 +180,7 @@
   (multiple-value-bind (time after-nightfall)
       (candle-lighting-for (heb 7 8 5787) *nyc*)
     (is (not after-nightfall))
-    (is (lt:timestamp= time
+    (is (at:timestamp= time
                        (candle-lighting-at (gregorian-from-absolute
                                             (1- (heb 7 8 5787)))
                                            *nyc*)))))
@@ -191,7 +191,7 @@ lit from an existing flame after nightfall."
   (multiple-value-bind (time after-nightfall)
       (candle-lighting-for (heb 7 2 5787) *nyc*)
     (is (not (null after-nightfall)))
-    (is (lt:timestamp= time
+    (is (at:timestamp= time
                        (havdalah-at (gregorian-from-absolute (heb 7 1 5787))
                                     *nyc*)))))
 
@@ -209,7 +209,7 @@ before sunset, not after nightfall."
     (multiple-value-bind (time after-nightfall)
         (candle-lighting-for shabbat *nyc*)
       (is (not after-nightfall))
-      (is (lt:timestamp= time
+      (is (at:timestamp= time
                          (candle-lighting-at (gregorian-from-absolute
                                               (1- shabbat))
                                              *nyc*))))))
@@ -221,5 +221,5 @@ before sunset, not after nightfall."
   (let ((expected (havdalah-at (gregorian-from-absolute (heb 1 17 5786)) *nyc*)))
     (dolist (day (list (heb 1 15 5786) (heb 1 16 5786) (heb 1 17 5786)))
       (multiple-value-bind (time date) (havdalah-for day *nyc*)
-        (is (lt:timestamp= expected time))
+        (is (at:timestamp= expected time))
         (is (equal (gregorian-from-absolute (heb 1 17 5786)) date))))))

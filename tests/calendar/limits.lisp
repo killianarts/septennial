@@ -46,7 +46,7 @@
                 #:candle-lighting-for
                 #:kday-on-or-before
                 #:yom-tov)
-  (:local-nicknames (#:lt #:local-time)))
+  (:local-nicknames (#:at #:almighty-toki)))
 
 (in-package #:calendar/limits-tests)
 
@@ -74,7 +74,7 @@ with no edit here."
 (defun clock-minutes (timestamp zone)
   "Local civil time of TIMESTAMP in ZONE, as minutes past midnight."
   (multiple-value-bind (nsec sec minute hour)
-      (lt:decode-timestamp timestamp :timezone (tz zone))
+      (at:decode-timestamp timestamp :timezone (tz zone))
     (declare (ignore nsec sec))
     (+ (* 60 hour) minute)))
 
@@ -109,9 +109,9 @@ of it.  A check that only asked whether DST was missing would pass it.")
   "ZONE's UTC offset in seconds at noon UTC on the 15th of each month of
 YEAR.  The 15th keeps clear of every transition date these zones use."
   (loop for month from 1 to 12
-        collect (lt:timestamp-subtimezone
-                 (lt:encode-timestamp 0 0 0 12 15 month year
-                                      :timezone lt:+utc-zone+)
+        collect (at:timestamp-subtimezone
+                 (at:encode-timestamp 0 0 0 12 15 month year
+                                      :timezone at:+utc-zone+)
                  (tz zone))))
 
 (test offsets-past-2100-follow-the-zone-rules
@@ -135,9 +135,9 @@ is inside the transition table."
 (defun daylight-pattern (zone year)
   "Whether each month of YEAR is on daylight time in ZONE, as a list."
   (loop for month from 1 to 12
-        collect (nth-value 1 (lt:timestamp-subtimezone
-                              (lt:encode-timestamp 0 0 0 12 15 month year
-                                                   :timezone lt:+utc-zone+)
+        collect (nth-value 1 (at:timestamp-subtimezone
+                              (at:encode-timestamp 0 0 0 12 15 month year
+                                                   :timezone at:+utc-zone+)
                               (tz zone)))
           into flags
         finally (return (mapcar (lambda (f) (and f t)) flags))))
@@ -177,28 +177,57 @@ An hour means the zone rules were lost, not that the sun moved."
                       "~a: candle lighting jumps ~d minutes into ~a"
                       zone worst (or worst-year "no year"))))))
 
+(defun zone-file-first-type (zone)
+  "(VALUES OFFSET ABBREVIATION) of local time type 0 in ZONE's TZif file in
+almighty-toki's zoneinfo/: the type in force before the first transition
+(RFC 8536, section 3.2), which in tzdata is the zone's local mean time.
+
+The file is read here rather than through almighty-toki, whose parse is
+what is under test.  The version 2+ block is used, since a slim file may
+leave the version 1 block empty."
+  (with-open-file (in (asdf:system-relative-pathname
+                       "almighty-toki" (format nil "zoneinfo/~a" zone))
+                      :element-type '(unsigned-byte 8))
+    (let ((bytes (make-array (file-length in) :element-type '(unsigned-byte 8))))
+      (read-sequence bytes in)
+      (labels ((u32 (at)
+                 (logior (ash (aref bytes at) 24) (ash (aref bytes (+ at 1)) 16)
+                         (ash (aref bytes (+ at 2)) 8) (aref bytes (+ at 3))))
+               (s32 (at)
+                 (let ((u (u32 at))) (if (logbitp 31 u) (- u (ash 1 32)) u)))
+               (counts (at)
+                 ;; isutcnt isstdcnt leapcnt timecnt typecnt charcnt
+                 (loop for i below 6 collect (u32 (+ at 20 (* 4 i))))))
+        (destructuring-bind (isut isstd leap time type char) (counts 0)
+          (let ((header (+ 44 (* 5 time) (* 6 type) char (* 8 leap) isstd isut)))
+            (destructuring-bind (isut isstd leap time type char) (counts header)
+              (declare (ignore isut isstd leap char))
+              (let* ((types (+ header 44 (* 9 time)))
+                     (chars (+ types (* 6 type)))
+                     (start (+ chars (aref bytes (+ types 5))))
+                     (end (position 0 bytes :start start)))
+                (values (s32 types)
+                        (map 'string #'code-char (subseq bytes start end)))))))))))
+
 (test pre-standard-time-reads-local-mean-time
   "Standard time zones date from the 1880s; before that a place kept local
-mean time.  Every zoneinfo file carries that LMT record as its subzone 0,
-so the expected answer is read from the file rather than estimated from
-longitude -- an estimate is too coarse to tell LMT from a 19th-century
+mean time.  Every zoneinfo file carries that LMT record as its local time
+type 0, so the expected answer is read from the file rather than estimated
+from longitude -- an estimate is too coarse to tell LMT from a 19th-century
 railway time like JMT, which sits seconds away from it."
   (dolist (entry *zones*)
     (destructuring-bind (zone longitude location) entry
       (declare (ignore longitude location))
-      (let* ((timezone (tz zone))
-             (lmt (aref (local-time::timezone-subzones timezone) 0))
-             (expected (local-time::subzone-offset lmt)))
+      (multiple-value-bind (expected expected-abbrev) (zone-file-first-type zone)
         (multiple-value-bind (offset dst abbrev)
-            (lt:timestamp-subtimezone
-             (lt:encode-timestamp 0 0 0 12 15 6 1700 :timezone lt:+utc-zone+)
-             timezone)
+            (at:timestamp-subtimezone
+             (at:encode-timestamp 0 0 0 12 15 6 1700 :timezone at:+utc-zone+)
+             (tz zone))
           (declare (ignore dst))
           (known-defect (= offset expected)
                         "~a: 1700 reads ~a ~ds; the file's own LMT record is ~
                          ~a ~ds, ~d s away"
-                        zone abbrev offset
-                        (local-time::subzone-abbrev lmt) expected
+                        zone abbrev offset expected-abbrev expected
                         (abs (- offset expected))))))))
 
 ;;; Issue 2: the delta T correction is a stack of polynomial pieces that do
@@ -298,5 +327,5 @@ Hebrew dates are a proleptic fiction, as Dershowitz and Reingold say.")
 (test local-time-encodes-extreme-years
   "local-time is not the limiting factor; it is the zone data that is."
   (dolist (year '(-100000 1 100000))
-    (is (typep (lt:encode-timestamp 0 0 0 12 15 6 year :timezone lt:+utc-zone+)
-               'lt:timestamp))))
+    (is (typep (at:encode-timestamp 0 0 0 12 15 6 year :timezone at:+utc-zone+)
+               'at:timestamp))))

@@ -6,7 +6,7 @@
   "The Bet Din Bet El septennial Torah cycle: the 175 sedarim, the author's
 dated chart, the festival lectionary, the chart laid onto any cycle, and
 each Shabbat's candles, readings and havdalah."
-  :depends-on ("calendar" "local-time")
+  :depends-on ("calendar" "almighty-toki")
   :pathname "src/shemittah/"
   :serial t
   :components ((:file "readings-data")
