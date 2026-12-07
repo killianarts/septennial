@@ -27,7 +27,8 @@ everything beneath them. The tests use FiveAM.
 ## Getting started
 
 These steps are for macOS with [Homebrew](https://brew.sh). On Linux,
-install SBCL and git with your package manager.
+install SBCL and git with your package manager. On Windows, see
+[Windows](#windows) below.
 
 **1. Install SBCL and git.**
 
@@ -112,6 +113,64 @@ start `sbcl` and give it a year in that cycle:
 
 `scripts/registry.lisp` points ASDF at the project and `vendored/`, and
 nowhere else. Load it instead of using `vend repl`.
+
+### Windows
+
+Run these in PowerShell. Only steps 1, 2 and 6 differ from the steps above.
+
+**1. Install SBCL and git.** Get the SBCL installer (`.msi`) from
+[sbcl.org](https://www.sbcl.org/platform-table.html) and run it. Then
+install Git for Windows:
+
+```powershell
+winget install --id Git.Git -e
+```
+
+Then tell git to leave line endings alone. Its Windows default turns
+`LF` into `CRLF`, and one of the tests fails on `CRLF` source files.
+
+```powershell
+git config --global core.autocrlf input
+```
+
+This setting applies to every repository on the machine. Run it before
+you clone. If you already cloned, delete the clones and clone again.
+Open a new PowerShell window so that `sbcl` and `git` are on your `PATH`.
+
+**2. Install a newer ASDF.** Write `curl.exe`, not `curl`. In Windows
+PowerShell, `curl` is another command.
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\common-lisp"
+curl.exe -L -o "$HOME\common-lisp\asdf.lisp" https://asdf.common-lisp.dev/archives/asdf.lisp
+```
+
+Then put the same two lines as above in `$HOME\.sbclrc`, which is
+`C:\Users\<you>\.sbclrc`:
+
+```powershell
+Set-Content "$HOME\.sbclrc" @'
+(require :asdf)
+(load (merge-pathnames "common-lisp/asdf.lisp" (user-homedir-pathname)))
+'@
+```
+
+This replaces any `.sbclrc` you already have. If you have one, add the
+two lines to it instead. If you set a `HOME` environment variable, SBCL
+looks in that folder instead of `C:\Users\<you>`.
+
+**3–5.** Same as above: run the same `git clone`, `cd`, `mkdir` and `sbcl`
+commands in PowerShell.
+
+**6. Generate the charts.** Same as above, but open the page with `start`:
+
+```powershell
+sbcl --non-interactive --load scripts/write-pages.lisp
+start doc\shemittah\charts\cycle-5783.html
+```
+
+To run the Python scripts in the [Scripts](#scripts) table, write `py`
+in place of `python3`.
 
 ## Example
 
