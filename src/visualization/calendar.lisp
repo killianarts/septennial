@@ -9,7 +9,8 @@
 (uiop:define-package #:shemittah/visualization/calendar
   (:use #:cl)
   (:import-from #:almighty-html
-                #:</>)
+                #:</>
+                #:clsx)
   (:import-from #:calendar/utils
                 #:extract-day
                 #:extract-month)
@@ -68,18 +69,16 @@
   "The calendar cell for the absolute DAY, whose readings are ENTRY's."
   (let* ((hebrew (hebrew-from-absolute day))
          (gregorian (gregorian-from-absolute day))
-         (column (1+ (mod day 7)))
-         (attributes
-           (list* :class (format nil "day~:[~; sat~]~@[ ~(~a~)~]"
-                                 (= column 7) (and entry (entry-kind entry)))
-                  :id (format nil "d~d" day)
-                  :style (and (= 1 (extract-day hebrew))
-                              (format nil "grid-column: ~d" column))
-                  (and entry
-                       (list* :tabindex "0" :role "button" :aria-haspopup "dialog"
-                              :aria-label (entry-label entry)
-                              (entry-data entry))))))
-    (</> (div attributes
+         (column (1+ (mod day 7))))
+    (</> (div :class (clsx "day" (and (= column 7) "sat")
+                           (and entry (string-downcase (entry-kind entry))))
+              :id (format nil "d~d" day)
+              :style (and (= 1 (extract-day hebrew))
+                          (format nil "grid-column: ~d" column))
+              :@ (and entry
+                      (list* :tabindex "0" :role "button" :aria-haspopup "dialog"
+                             :aria-label (entry-label entry)
+                             (entry-data entry)))
            (div :class "dates"
              (span :class "hd" (princ-to-string (extract-day hebrew)))
              (span :class "gd" (format nil "~d ~a" (extract-day gregorian)
@@ -106,11 +105,11 @@
         (by-day (make-hash-table)))
     (dolist (entry entries)
       (setf (gethash (timeline-entry-absolute entry) by-day) entry))
-    (</> (<> (year-bar cycle)
-             (main :class "calendar"
-               (loop for year from cycle repeat 7
-                     collect (</> (h2 :class "cal-year" :id (format nil "y~d" year)
-                                    (princ-to-string year)
-                                    (small (year-label year cycle))))
-                     append (loop for month in (hebrew-months year)
-                                  collect (calendar-month month year cycle by-day))))))))
+    (</> (year-bar cycle)
+         (main :class "calendar"
+           (loop for year from cycle repeat 7
+                 collect (</> (h2 :class "cal-year" :id (format nil "y~d" year)
+                                (princ-to-string year)
+                                (small (year-label year cycle))))
+                 append (loop for month in (hebrew-months year)
+                              collect (calendar-month month year cycle by-day)))))))

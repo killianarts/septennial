@@ -1,0 +1,17 @@
+#+TITLE: Tutorials
+#+OPTIONS: toc:nil num:nil
+
+Learning-oriented guides that walk you through complete tasks step by step.
+Start with Getting Started, then explore the others in any order.
+
+- [[file:getting-started.org][Getting Started]] --- First contact with almighty-toki: create, format, compare,
+  and manipulate timestamps.
+
+- [[file:building-a-schedule.org][Building a Schedule]] --- Build a week of appointment slots using =time-loop=,
+  boundaries, and predicates.
+
+- [[file:working-with-durations.org][Working with Durations]] --- Build a project time tracker using the =duration=
+  type, =toki-= / =toki+=, and aggregation.
+
+- [[file:rendering-calendars.org][Rendering Calendars]] --- Generate text and HTML calendars, customize the first
+  weekday, and build custom renderers.

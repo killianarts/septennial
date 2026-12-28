@@ -1,0 +1,115 @@
+#+TITLE: Reference
+#+OPTIONS: toc:2 num:nil
+
+Exhaustive API documentation for every exported symbol. Each page covers one
+module.
+
+* almighty-toki Modules
+
+- [[file:creation.org][Creation]] --- =toki=, =today=, =tomorrow=, =yesterday=, =from-timestamp=, =ensure-toki=
+- [[file:timezone.org][Timezone]] --- =in-timezone=, =with-timezone=
+- [[file:arithmetic.org][Arithmetic]] --- =add=, =subtract=, =set-timestamp=
+- [[file:duration.org][Duration]] --- =duration= struct, =toki-=, =toki+=, =in-*= conversions, =in-words=, duration arithmetic
+- [[file:iteration.org][Iteration]] --- =span=, =*-span= helpers, =time-loop= macro
+- [[file:predicates.org][Predicates]] --- =today?=, =past?=, =future?=, =leap-year?=, =weekend?=, =same-day?=, =between?=, =toki==, =same?=, =toki<==, =same-or-before?=, etc.
+- [[file:boundaries.org][Boundaries]] --- =start-of=, =end-of=, =next-weekday=, =previous-weekday=, =first-of=, =last-of=, =nth-of=, =nth-weekday=
+- [[file:format.org][Format]] --- =to-date=, =to-time=, =to-datetime=, =to-human=, =to-iso=, =to-rfc3339=, =to-rfc1123=
+- [[file:properties.org][Properties]] --- =year=, =month=, =day=, =hour=, =minute=, =sec=, =day-of-week=, =day-name=, =to-unix=, =to-universal=, =earliest=, =latest=, =quarter=, =day-of-year=, =week-of-month=, =week-of-year=, =days-in-month-of=, =age=, =offset-seconds=, =dst?=, =average=
+- [[file:diff-human.org][Human Differences]] --- =diff-for-humans=
+- [[file:testing.org][Testing]] --- =with-frozen-time=, =with-time-travel=
+- [[file:calendar.org][Calendar]] --- =*first-weekday*=, =monthrange=, =month-calendar=, =year-calendar=, =weekday-names=, text/HTML output, iteration helpers
+
+* Re-exported local-time Symbols
+
+=almighty-toki= re-exports all public symbols from =local-time=. You do not
+need to load or =use-package= =local-time= separately.
+
+For documentation on these symbols, see the [[https://github.com/dlowe-net/local-time][local-time documentation]].
+
+** Constants
+
+- =+asctime-format+=, =+day-names+=, =+days-per-week+=
+- =+gmt-zone+=, =+hours-per-day+=
+- =+iso-8601-date-format+=, =+iso-8601-format+=, =+iso-8601-time-format+=
+- =+iso-week-date-format+=
+- =+minutes-per-day+=, =+minutes-per-hour+=
+- =+month-names+=, =+months-per-year+=
+- =+rfc-1123-format+=, =+rfc3339-format+=, =+rfc3339-format/date-only+=
+- =+seconds-per-day+=, =+seconds-per-hour+=, =+seconds-per-minute+=
+- =+short-day-names+=, =+short-month-names+=
+- =+utc-zone+=
+
+** Special Variables
+
+- =*clock*= --- clock object used by =now= and =today=
+- =*default-timezone*= --- default timezone for decoding/encoding
+
+** Classes and Types
+
+- =timestamp= --- the base timestamp class (=toki= inherits from this)
+
+** Construction and Conversion
+
+- =encode-timestamp=, =make-timestamp=
+- =clone-timestamp=
+- =now=, =today=, =date=
+- =clock-now=, =clock-today=
+- =universal-to-timestamp=, =unix-to-timestamp=
+- =timestamp-to-universal=, =timestamp-to-unix=
+- =decode-timestamp=, =with-decoded-timestamp=
+- =decode-universal-time-with-tz=, =encode-universal-time-with-tz=
+
+** Arithmetic
+
+- =timestamp+=, =timestamp-=
+- =adjust-timestamp=, =adjust-timestamp!=
+- =timestamp-difference=, =timestamp-whole-year-difference=
+- =timestamp-maximum=, =timestamp-minimum=
+- =timestamp-maximize-part=, =timestamp-minimize-part=
+
+** Comparison
+
+- =timestamp<=, =timestamp<==, =timestamp==
+- =timestamp>=, =timestamp>==, =timestamp/==
+
+** Accessors
+
+- =timestamp-year=, =timestamp-month=, =timestamp-day=
+- =timestamp-hour=, =timestamp-minute=, =timestamp-second=
+- =timestamp-millisecond=, =timestamp-microsecond=
+- =timestamp-century=, =timestamp-decade=, =timestamp-millennium=
+- =timestamp-week=, =timestamp-day-of-week=
+- =day-of=, =sec-of=, =nsec-of=
+- =time-of-day=
+- =days-in-month=
+
+** Day-of-week Predicates
+
+- =monday?=, =tuesday?=, =wednesday?=, =thursday?=
+- =friday?=, =saturday?=, =sunday?=
+
+** Formatting and Parsing
+
+- =format-timestring=
+- =format-rfc1123-timestring=, =format-rfc3339-timestring=
+- =to-rfc1123-timestring=, =to-rfc3339-timestring=
+- =parse-timestring=, =parse-rfc3339-timestring=
+- =invalid-timestring= (condition)
+
+** Timezone
+
+- =find-timezone-by-location-name=
+- =all-timezones-matching-subzone=, =timezones-matching-subzone=
+- =define-timezone=, =reread-timezone-repository=
+- =zone-name=
+- =timestamp-subtimezone=
+
+** Julian Dates
+
+- =astronomical-julian-date=, =astronomical-modified-julian-date=
+- =modified-julian-date=
+
+** Other
+
+- =enable-read-macros=
+- =leap-second-adjusted= (condition)

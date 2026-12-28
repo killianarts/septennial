@@ -276,13 +276,11 @@ NIL and only the date and the readings are filled in."
 (defun local-hm (timestamp location)
   "Civil HH:MM of TIMESTAMP at LOCATION, or NIL."
   (when timestamp
-    (multiple-value-bind (nsec sec minute hour)
-        (at:decode-timestamp
-         timestamp
-         :timezone (calendar/solar::canonicalize-timezone
-                    (location-timezone location)))
-      (declare (ignore nsec sec))
-      (format nil "~2,'0d:~2,'0d" hour minute))))
+    (multiple-value-bind (ts tz)
+        (at:in-timezone timestamp (or (location-timezone location) "UTC"))
+      (format nil "~2,'0d:~2,'0d"
+              (at:hour ts :timezone tz)
+              (at:minute ts :timezone tz)))))
 
 (defun hebrew-date-string (hebrew)
   (format nil "~d ~a ~d"

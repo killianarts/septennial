@@ -1,0 +1,190 @@
+#+TITLE: Working with Durations
+#+OPTIONS: toc:2 num:nil
+
+This tutorial builds a project time tracker: create durations, compute
+differences, aggregate totals, and display results. You'll learn the =duration=
+type, =toki-=, =toki+=, =in-*= conversions, =duration+= aggregation, and
+=in-words=.
+
+* The Goal
+
+Track time spent on tasks, compute totals, and display human-readable summaries.
+
+* Setup
+
+#+begin_src lisp
+(ql:quickload :almighty-toki)
+(use-package :at)
+#+end_src
+
+* Step 1: Create Durations
+
+A =duration= holds independent time components:
+
+#+begin_src lisp
+(duration :hours 2 :minutes 30)
+; => #<DURATION 2 hours 30 minutes>
+
+(duration :days 5)
+; => #<DURATION 5 days>
+
+(duration :years 1 :months 6)
+; => #<DURATION 1 year 6 months>
+#+end_src
+
+Read components with accessors:
+
+#+begin_src lisp
+(let ((d (duration :hours 2 :minutes 30)))
+  (values (duration-hours d)    ; => 2
+          (duration-minutes d))) ; => 30
+#+end_src
+
+* Step 2: Compute Differences Between Timestamps
+
+=toki-= with two timestamps returns a =duration=:
+
+#+begin_src lisp
+(let ((start (toki 2026 3 15 :hour 9))
+      (end   (toki 2026 3 15 :hour 14 :minute 30)))
+  (in-words (toki- end start)))
+; => "5 hours 30 minutes"
+#+end_src
+
+The result contains days, hours, minutes, and seconds --- never months or years
+(those are ambiguous for differences).
+
+#+begin_src lisp
+(let ((d (toki- (toki 2026 3 20) (toki 2026 3 15))))
+  (values (duration-days d)  ; => 5
+          (duration-hours d))) ; => 0
+#+end_src
+
+* Step 3: Build a Time Log
+
+Let's model a week of work sessions:
+
+#+begin_src lisp
+(defvar *time-log*
+  (list
+   ;; Monday: 9 AM - 12 PM, 1 PM - 5 PM
+   (toki- (toki 2026 3 16 :hour 12)   (toki 2026 3 16 :hour 9))
+   (toki- (toki 2026 3 16 :hour 17)   (toki 2026 3 16 :hour 13))
+   ;; Tuesday: 10 AM - 3 PM
+   (toki- (toki 2026 3 17 :hour 15)   (toki 2026 3 17 :hour 10))
+   ;; Wednesday: 9 AM - 6 PM (long day)
+   (toki- (toki 2026 3 18 :hour 18)   (toki 2026 3 18 :hour 9))
+   ;; Thursday: 9 AM - 12 PM (half day)
+   (toki- (toki 2026 3 19 :hour 12)   (toki 2026 3 19 :hour 9))
+   ;; Friday: 9 AM - 4 PM
+   (toki- (toki 2026 3 20 :hour 16)   (toki 2026 3 20 :hour 9))))
+#+end_src
+
+Display each session:
+
+#+begin_src lisp
+(dolist (session *time-log*)
+  (format t "~A~%" (in-words session)))
+;; 3 hours
+;; 4 hours
+;; 5 hours
+;; 9 hours
+;; 3 hours
+;; 7 hours
+#+end_src
+
+* Step 4: Aggregate with duration+
+
+=duration+= adds two durations component-wise. Use =reduce= for a list:
+
+#+begin_src lisp
+(let ((total (reduce #'duration+ *time-log*)))
+  (in-words total))
+; => "31 hours"
+#+end_src
+
+* Step 5: Convert to Other Units
+
+Use =in-*= functions to convert to a single unit:
+
+#+begin_src lisp
+(let ((total (reduce #'duration+ *time-log*)))
+  (values (in-hours total)    ; => 31
+          (in-minutes total)  ; => 1860
+          (in-days total)))   ; => 1 (truncated)
+#+end_src
+
+=total-seconds= gives the full value:
+
+#+begin_src lisp
+(total-seconds (reduce #'duration+ *time-log*))
+; => 111600
+#+end_src
+
+* Step 6: Add Duration to a Timestamp
+
+=toki+= adds a duration to a timestamp:
+
+#+begin_src lisp
+(let* ((project-start (toki 2026 3 1))
+       (estimated-effort (duration :days 30))
+       (estimated-end (toki+ project-start estimated-effort)))
+  (to-date estimated-end))
+; => "2026-03-31"
+#+end_src
+
+=toki-= with a timestamp and duration subtracts:
+
+#+begin_src lisp
+(to-date (toki- (toki 2026 3 31) (duration :days 30)))
+; => "2026-03-01"
+#+end_src
+
+* Step 7: Duration Arithmetic
+
+#+begin_src lisp
+;; Compare estimated vs actual:
+(let* ((estimated (duration :hours 40))
+       (actual (reduce #'duration+ *time-log*))
+       (remaining (duration- estimated actual)))
+  (format nil "Estimated: ~A~%Actual: ~A~%Remaining: ~A"
+          (in-words estimated)
+          (in-words actual)
+          (in-words remaining)))
+; => "Estimated: 40 hours
+;     Actual: 31 hours
+;     Remaining: 9 hours"
+#+end_src
+
+Check if work is done:
+
+#+begin_src lisp
+(duration-zerop (duration- (duration :hours 40) (duration :hours 40)))
+; => T
+#+end_src
+
+* Approximation Caveat
+
+Durations with months or years use approximations for conversion:
+
+#+begin_src lisp
+(in-days (duration :months 1))
+; => 30 (approximate: 30.436875 truncated)
+
+(in-days (duration :years 1))
+; => 365 (approximate: 365.25 truncated)
+#+end_src
+
+For precise calendar arithmetic, use =add= / =subtract= on timestamps instead
+of creating durations with month/year components.
+
+* What We Learned
+
+- =duration= holds independent time components (no normalization).
+- =toki-= with two timestamps gives a duration (days/hours/minutes/seconds).
+- =toki+= and =toki-= with a timestamp and duration do arithmetic.
+- =in-words= gives human-readable output.
+- =duration+= / =reduce= aggregate durations.
+- =in-hours=, =in-minutes=, etc. convert to single units (truncated).
+- Month/year conversions are approximate --- use =add= / =subtract= for
+  calendar-precise arithmetic.

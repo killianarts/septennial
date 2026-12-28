@@ -1,0 +1,82 @@
+#+TITLE: Reference: Human Differences
+#+OPTIONS: toc:2 num:nil
+
+*Module:* =almighty-toki/diff-human=
+
+* diff-for-humans [function]
+
+#+begin_example
+(diff-for-humans timestamp &key other absolute timezone) => string
+#+end_example
+
+Returns a human-readable string describing the time difference between
+=timestamp= and a reference point.
+
+- =timestamp= (timestamp or toki) --- the timestamp to describe.
+- =:other= (timestamp, default =NIL=) --- reference timestamp. When =NIL=,
+  compares to =(now)=.
+- =:absolute= (boolean, default =NIL=) --- when =T=, omits directional words
+  ("ago", "in", "before", "after").
+- =:timezone= (string or timezone, default UTC) --- used for
+  calendar-aware month/year calculations.
+
+** Direction words
+
+When comparing to now (no =:other=):
+- Past: =N units ago=
+- Future: =in N units=
+- Very recent (< 60 seconds): =just now=
+
+When comparing to =:other=:
+- =timestamp= before =:other=: =N units before=
+- =timestamp= after =:other=: =N units after=
+
+When =:absolute= is =T=:
+- Just =N units= (no direction)
+
+** Unit selection
+
+The function picks the single most appropriate unit:
+
+| Difference | Unit |
+|------------------+-----------|
+| < 60 seconds | "just now" |
+| < 1 hour | minutes |
+| < 1 day | hours |
+| < 7 days | days |
+| < ~28 days | weeks |
+| < 12 months | months |
+| >= 12 months | years |
+
+Singular/plural: "1 minute" vs "5 minutes".
+
+** Examples
+
+#+begin_src lisp
+;; Comparing to now (assume now is 2026-03-15 14:30):
+(diff-for-humans (toki 2026 3 15 :hour 14 :minute 25))
+; => "5 minutes ago"
+
+(diff-for-humans (toki 2026 3 15 :hour 11))
+; => "3 hours ago"
+
+(diff-for-humans (toki 2026 3 14))
+; => "1 day ago"
+
+(diff-for-humans (toki 2026 3 8))
+; => "1 week ago"
+
+(diff-for-humans (toki 2026 3 17))
+; => "in 2 days"
+
+;; Comparing to another timestamp:
+(diff-for-humans (toki 2026 3 10) :other (toki 2026 3 15))
+; => "5 days before"
+
+(diff-for-humans (toki 2026 3 20) :other (toki 2026 3 15))
+; => "5 days after"
+
+;; Absolute (no direction):
+(diff-for-humans (toki 2026 3 10) :other (toki 2026 3 15) :absolute t)
+; => "5 days"
+#+end_src

@@ -1,0 +1,74 @@
+#+TITLE: How to Work with Timezones
+#+OPTIONS: toc:2 num:nil
+
+* Display a timestamp in another timezone
+
+The simplest approach is =with-timezone=:
+
+#+begin_src lisp
+(with-timezone ("America/New_York")
+  (to-datetime (now)))
+;; Formats current time as New York wall clock
+#+end_src
+
+Or pass =:timezone= directly to a formatter or accessor:
+
+#+begin_src lisp
+(to-human (now) :timezone "Asia/Tokyo")
+(timestamp-hour (now) :timezone "America/New_York")
+#+end_src
+
+=in-timezone= resolves a timezone string and returns the timezone object, but
+does not change how the timestamp decodes by default. You must pass the returned
+timezone explicitly:
+
+#+begin_src lisp
+(multiple-value-bind (tok tz) (in-timezone (now) "Asia/Tokyo")
+  (timestamp-hour tok :timezone tz))
+#+end_src
+
+* Run code in a timezone
+
+#+begin_src lisp
+(with-timezone ("America/New_York")
+  (to-datetime (now)))
+#+end_src
+
+* Create a timestamp in a specific timezone
+
+#+begin_src lisp
+(toki 2026 3 15 :hour 14 :timezone "Europe/Paris")
+#+end_src
+
+* Check UTC offset
+
+#+begin_src lisp
+(offset-seconds (toki 2026 7 15) :timezone "America/New_York")
+; => -14400 (UTC-4, EDT)
+#+end_src
+
+* Check if DST is active
+
+#+begin_src lisp
+(dst? (toki 2026 7 15) :timezone "America/New_York")  ; => T
+(dst? (toki 2026 1 15) :timezone "America/New_York")  ; => NIL
+#+end_src
+
+* Format in a specific timezone
+
+All =to-*= functions accept =:timezone=:
+
+#+begin_src lisp
+(to-human (toki 2026 3 15 :hour 12) :timezone "Asia/Tokyo")
+(to-rfc3339 (now) :timezone "Europe/London")
+#+end_src
+
+* Detect DST transitions with time-loop
+
+#+begin_src lisp
+(time-loop for d from (toki 2026 3 1) to (toki 2026 4 1) by :days
+  when (not (eql (dst? d :timezone "America/New_York")
+                 (dst? (subtract d :days 1) :timezone "America/New_York")))
+  collect (to-date d))
+; => finds the day DST changes
+#+end_src

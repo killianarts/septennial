@@ -1,0 +1,70 @@
+#+TITLE: Reference: Arithmetic
+#+OPTIONS: toc:2 num:nil
+
+*Module:* =almighty-toki/arithmetic=
+
+* add [function]
+
+#+begin_example
+(add timestamp &key (years 0) (months 0) (weeks 0) (days 0)
+                    (hours 0) (minutes 0) (seconds 0)) => toki
+#+end_example
+
+Returns a new =toki= with the specified offsets added. Offsets are applied
+sequentially: years, months, weeks, days, hours, minutes, seconds. Wraps
+=almighty-toki/local-time:adjust-timestamp= with =:offset= clauses.
+
+Calendar-aware: adding 1 month to Jan 31 yields Feb 28 (or 29 in leap years).
+DST transitions are handled by =local-time=.
+
+- =timestamp= (timestamp or toki) --- the base timestamp.
+- All keyword arguments default to 0.
+
+#+begin_src lisp
+(to-date (add (toki 2026 3 15) :days 10))       ; => "2026-03-25"
+(to-date (add (toki 2026 1 31) :months 1))       ; => "2026-02-28"
+(to-date (add (toki 2026 3 15) :years 1 :days 5)) ; => "2027-03-20"
+#+end_src
+
+* subtract [function]
+
+#+begin_example
+(subtract timestamp &key (years 0) (months 0) (weeks 0) (days 0)
+                         (hours 0) (minutes 0) (seconds 0)) => toki
+#+end_example
+
+Returns a new =toki= with the specified offsets subtracted. Equivalent to =add=
+with negated values.
+
+#+begin_src lisp
+(to-date (subtract (toki 2026 3 15) :days 5))   ; => "2026-03-10"
+(to-date (subtract (toki 2026 1 1) :days 1))    ; => "2025-12-31"
+(to-date (subtract (toki 2026 3 15) :weeks 2))  ; => "2026-03-01"
+#+end_src
+
+* set-timestamp [function]
+
+#+begin_example
+(set-timestamp timestamp &key year month day hour minute second nsec timezone) => toki
+#+end_example
+
+Returns a new =toki= with the specified fields replaced. Unspecified fields are
+preserved from the original timestamp. Wraps =almighty-toki/local-time:adjust-timestamp= with
+=:set= clauses.
+
+- =:timezone= (string or timezone) --- when provided, =adjust-timestamp= decodes
+  and encodes calendar fields in this timezone.
+
+Month-end clamping: setting month to February on a timestamp with day 31 yields
+February 28 (or 29).
+
+#+begin_src lisp
+(to-datetime (set-timestamp (toki 2026 3 15 :hour 14) :hour 9))
+; => "2026-03-15 09:00:00"
+
+(to-date (set-timestamp (toki 2026 1 31) :month 2))
+; => "2026-02-28"
+
+(to-date (set-timestamp (toki 2026 3 15) :year 2030 :month 12))
+; => "2030-12-15"
+#+end_src

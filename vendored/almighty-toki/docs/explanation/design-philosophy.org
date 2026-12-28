@@ -1,0 +1,115 @@
+#+TITLE: Design Philosophy
+#+OPTIONS: toc:2 num:nil
+
+* Why almighty-toki Exists
+
+=local-time= is the de facto datetime library for Common Lisp. It is precise,
+well-tested, and handles the hard problems (timezone databases, leap seconds,
+nanosecond precision). But its API is low-level. Creating a timestamp requires
+=encode-timestamp= with arguments in an unusual order (nsec first, year last).
+Adding a month means reaching for =adjust-timestamp= with clause syntax. There
+is no duration type, no human-readable diff, no iteration, no calendar
+rendering.
+
+Python's [[https://pendulum.eustace.io/][Pendulum]] showed that a datetime library can be both correct and
+pleasant. =almighty-toki= brings that same philosophy to Common Lisp: a thin,
+convenient layer on top of the robust foundation that =local-time= already
+provides.
+
+* Core Principles
+
+** Drop-in enhancement, not replacement
+
+=almighty-toki= re-exports every public symbol from its inlined copy of
+=local-time= (package =almighty-toki/local-time=). Users load one package and
+get both APIs. Every =local-time= function works on =toki= objects, and every
+=almighty-toki= function accepts =almighty-toki/local-time:timestamp= objects.
+
+Migration cost is small but not zero: the inlined copy is a separate package
+from the upstream =local-time= system, so its =timestamp= class is a different
+class. Code that used =local-time= directly can switch to the =almighty-toki=
+package (or =almighty-toki/local-time=) and keep working; timestamps made by
+upstream =local-time= are not interchangeable with it.
+
+** Immutable by convention
+
+All =almighty-toki= functions return new =toki= instances. None mutate their
+arguments. This is a convention, not an enforcement --- =almighty-toki/local-time:timestamp=
+slots have writers, so mutation is technically possible. The documentation and
+API design consistently discourage it.
+
+** No dependencies beyond UIOP
+
+=almighty-toki= requires nothing but UIOP, which ships with ASDF. No
+=alexandria=, no =serapeum=, no optional subsystems. Every dependency is a
+reason someone doesn't adopt your library. =almighty-toki= keeps the dependency
+tree as small as possible.
+
+The datetime core is =local-time=, inlined as =src/local-time.lisp= with its
+=zoneinfo/= database in the repository root. It is a fork carrying a fix for
+daylight-saving transitions that upstream has not accepted: after the last
+transition in a zone's table (2037 for most zones) the POSIX TZ rule in the
+file's footer is applied, so DST keeps alternating, and local mean time is used
+before a zone's first transition. =LICENSE-local-time= holds the original
+=local-time= license.
+
+** One package per file
+
+Each source file defines its own package (e.g., =almighty-toki/creation=,
+=almighty-toki/calendar=). This keeps each file self-contained with explicit
+imports, avoids load-order symbol conflicts, and lets users import individual
+modules if they only need a subset.
+
+The umbrella package =almighty-toki= (nickname =at=) re-exports everything.
+
+* What We Chose Not to Build
+
+** Token-based format strings
+
+Pendulum supports Moment.js-style format tokens like =dddd Do MMMM YYYY=.
+=local-time= uses a list-based format directive system. Building a full
+token-to-directive translator is significant complexity for marginal gain.
+Instead, =almighty-toki= provides shortcut functions (=to-date=, =to-human=,
+=to-iso=, etc.) that cover the common cases. Power users can use
+=format-timestring= directly with =local-time= format lists.
+
+** Locale and i18n support
+
+English only for now. The architecture doesn't preclude adding localization
+later, but pulling in =cl-l10n= or similar would violate the single-dependency
+principle.
+
+** Natural language parsing
+
+Pendulum can parse strings like "next Friday" via =dateutil=. The Common Lisp
+ecosystem doesn't have a well-maintained equivalent. =chronicity= exists but is
+a port of Ruby's Chronic and is not actively maintained. Rather than ship an
+unreliable feature, =almighty-toki= leaves parsing to =almighty-toki/local-time:parse-timestring=
+and =parse-rfc3339-timestring=.
+
+* Pendulum Inspiration and Divergences
+
+=almighty-toki= draws heavily from Pendulum's API design: =add=, =subtract=,
+=diff_for_humans=, =start_of=, =end_of=, =in_timezone=, duration arithmetic,
+and time-travel testing all have direct Pendulum counterparts.
+
+Key divergences:
+
+- *Subclass, not wrapper.* Pendulum's =DateTime= is a subclass of Python's
+  =datetime.datetime=. =almighty-toki= initially considered a wrapper class but
+  chose subclassing (=toki= inherits from =almighty-toki/local-time:timestamp=) to avoid
+  writing delegation methods for ~80 =local-time= symbols. See
+  [[file:toki-and-local-time.org][toki and local-time]] for the full rationale.
+
+- *No interval type.* Pendulum has a dedicated =Interval= class with membership
+  testing. =almighty-toki= uses =span= (returning two values) and =time-loop=
+  (a macro) instead, which integrate more naturally with Common Lisp idioms.
+
+- *Calendar module.* Pendulum has no calendar rendering; Python's =calendar=
+  module is separate. =almighty-toki= includes calendar rendering as a
+  first-class module, inspired by Python's =calendar= stdlib.
+
+- *Loop integration.* Pendulum iterates via =.range()= on intervals.
+  =almighty-toki= provides =time-loop=, a macro that expands into standard CL
+  =loop= forms, supporting all =loop= clauses (=collect=, =count=, =when=,
+  =return=, etc.).

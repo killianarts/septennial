@@ -1,0 +1,127 @@
+#+TITLE: Reference: Creation
+#+OPTIONS: toc:2 num:nil
+
+*Module:* =almighty-toki/creation=
+
+* toki [class]
+
+#+begin_example
+(defclass toki (almighty-toki/local-time:timestamp) ())
+#+end_example
+
+Subclass of =almighty-toki/local-time:timestamp= with no extra slots. All =local-time=
+generics work on =toki= objects. =toki= is both a class name and a constructor
+function name.
+
+#+begin_src lisp
+(type-of (toki 2026 3 15))                    ; => TOKI
+(typep (toki 2026 3 15) 'almighty-toki/local-time:timestamp) ; => T
+#+end_src
+
+* toki [function]
+
+#+begin_example
+(toki year &optional (month 1) (day 1)
+      &key (hour 0) (minute 0) (second 0) (nsec 0) timezone)
+  => toki
+#+end_example
+
+Creates a =toki= timestamp.
+
+- =year= (integer, required) --- the year.
+- =month= (integer, 1--12, default 1) --- the month.
+- =day= (integer, 1--31, default 1) --- the day of month.
+- =:hour= (integer, 0--23, default 0) --- hour.
+- =:minute= (integer, 0--59, default 0) --- minute.
+- =:second= (integer, 0--59, default 0) --- second.
+- =:nsec= (integer, default 0) --- nanoseconds.
+- =:timezone= (string or timezone object, default UTC) ---
+  timezone for encoding. Strings are resolved via
+  =find-timezone-by-location-name=.
+
+These are the only accepted keywords; any other keyword signals an error.
+(The lambda list takes the keywords as a rest list and destructures them, so
+that it can combine optional =month= and =day= with keywords without an
+SBCL style-warning.)
+
+Signals an error for invalid dates (e.g., February 29 in a non-leap year).
+
+=almighty-toki= sets =*default-timezone*= to UTC on load, so all =toki= objects
+are created in UTC by default. Use =:timezone= or =with-timezone= to work in a
+different timezone.
+
+#+begin_src lisp
+(toki 2026)                            ; => @2026-01-01T00:00:00.000000...
+(toki 2026 3 15 :hour 14 :minute 30)   ; => @2026-03-15T14:30:00.000000...
+(toki 2026 3 15 :timezone "Asia/Tokyo") ; => 2026-03-15 00:00 in Asia/Tokyo
+#+end_src
+
+* today [function]
+
+#+begin_example
+(today &key timezone) => toki
+#+end_example
+
+Returns midnight of today as a =toki=.
+
+- =:timezone= (string or timezone object, default UTC) ---
+  timezone for determining "today".
+
+#+begin_src lisp
+(today)                        ; => today at 00:00:00
+(today :timezone "Asia/Tokyo") ; => today in Tokyo at 00:00:00
+#+end_src
+
+* tomorrow [function]
+
+#+begin_example
+(tomorrow &key timezone) => toki
+#+end_example
+
+Returns midnight of tomorrow as a =toki=. Handles year boundaries correctly.
+
+#+begin_src lisp
+(tomorrow) ; => tomorrow at 00:00:00
+#+end_src
+
+* yesterday [function]
+
+#+begin_example
+(yesterday &key timezone) => toki
+#+end_example
+
+Returns midnight of yesterday as a =toki=.
+
+#+begin_src lisp
+(yesterday) ; => yesterday at 00:00:00
+#+end_src
+
+* from-timestamp [function]
+
+#+begin_example
+(from-timestamp unix-seconds &key timezone) => toki
+#+end_example
+
+Converts a Unix timestamp (seconds since 1970-01-01 00:00:00 UTC) to a =toki=.
+
+- =unix-seconds= (integer or float) --- seconds since epoch.
+- =:timezone= (string or timezone object, default UTC).
+
+#+begin_src lisp
+(from-timestamp 0)          ; => 1970-01-01 00:00:00 UTC
+(from-timestamp 1710345600) ; => toki for that Unix instant
+#+end_src
+
+* ensure-toki [function]
+
+#+begin_example
+(ensure-toki timestamp) => toki
+#+end_example
+
+Converts a =almighty-toki/local-time:timestamp= to a =toki= instance. Returns the argument
+unchanged if it is already a =toki=.
+
+#+begin_src lisp
+(ensure-toki (almighty-toki/local-time:now)) ; => toki instance
+(ensure-toki (toki 2026 3))   ; => same object (already toki)
+#+end_src

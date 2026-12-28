@@ -9,10 +9,10 @@
   (:import-from #:almighty-html
                 #:</>
                 #:define-component
-                #:render-to-string)
+                #:render-to-stream)
   (:import-from #:shemittah/chart
                 #:*reference-cycle*)
-  (:export #:ac-page
+  (:export #:page
            #:colour-key
            #:cycle-name
            #:inline-script
@@ -24,7 +24,7 @@
 
 (in-package #:shemittah/visualization/page)
 
-(define-component ac-page (&key title css children)
+(define-component page (&key title css children)
   "A whole HTML page titled TITLE, styled by CSS, with CHILDREN its body."
   (</> (html :lang "en"
          (head
@@ -44,7 +44,7 @@
 
 (defun write-html (element stream)
   "Render ELEMENT to STREAM."
-  (write-string (render-to-string element) stream))
+  (render-to-stream element stream))
 
 (defun write-html-file (pathname function &rest arguments)
   "Call FUNCTION with ARGUMENTS and :STREAM open on PATHNAME, and return
@@ -107,7 +107,7 @@ name in bold.  With CYCLES, a menu to show LAYOUT for any of them."
          (span :class "key pair" "Two sedarim read together")
          (span :class "key festival" "Festival reading in place of the seder")
          (when weekdays
-           (</> (<> (span :class "key weekday" "Weekday festival reading; the seder is not moved")
-                    (label :class "toggle"
-                      (input :type "checkbox" :id "show-weekdays" :checked t)
-                      " Show weekday festivals")))))))
+           (</> (span :class "key weekday" "Weekday festival reading; the seder is not moved")
+                (label :class "toggle"
+                  (input :type "checkbox" :id "show-weekdays" :checked t)
+                  " Show weekday festivals"))))))

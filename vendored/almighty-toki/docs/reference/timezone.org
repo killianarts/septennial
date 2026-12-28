@@ -1,0 +1,76 @@
+#+TITLE: Reference: Timezone
+#+OPTIONS: toc:2 num:nil
+
+*Module:* =almighty-toki/timezone=
+
+* in-timezone [function]
+
+#+begin_example
+(in-timezone timestamp tz) => toki, timezone
+#+end_example
+
+Resolves =tz= to a timezone object and returns it alongside a clone of
+=timestamp=. The returned =toki= is identical to the input --- same internal
+representation, same printed form. =in-timezone= does *not* change how the
+timestamp displays or decodes by default.
+
+The purpose is convenience: resolve a timezone string once and get the timezone
+object for passing to accessors and formatters via their =:timezone= keyword.
+
+- =timestamp= (timestamp or toki) --- the instant (cloned, not modified).
+- =tz= (string or timezone object) --- timezone to resolve. Strings use
+  =find-timezone-by-location-name=.
+
+#+begin_src lisp
+(let ((ts (toki 2026 3 15 :hour 12)))
+  (in-timezone ts "Asia/Tokyo"))
+; => #<TOKI ...> (clone, prints the same as ts)
+;    #<TIMEZONE Asia/Tokyo>  (resolved timezone object)
+
+;; The clone and the original represent the same instant:
+(let ((ts (toki 2026 3 15 :hour 12)))
+  (multiple-value-bind (tok tz) (in-timezone ts "Asia/Tokyo")
+    (declare (ignore tz))
+    (timestamp= tok ts)))
+; => T
+#+end_src
+
+To actually decode a timestamp in a different timezone, pass the second return
+value as =:timezone= to accessors or formatters:
+
+#+begin_src lisp
+;; Create at 12:00 UTC (the default), decode hour in Tokyo:
+(let ((ts (toki 2026 3 15 :hour 12)))
+  (multiple-value-bind (tok tz) (in-timezone ts "Asia/Tokyo")
+    (timestamp-hour tok :timezone tz)))
+; => 21  (12:00 UTC = 21:00 JST)
+#+end_src
+
+For most use cases, =with-timezone= (below) or the =:timezone= keyword on
+formatting functions is simpler than =in-timezone=.
+
+* with-timezone [macro]
+
+#+begin_example
+(with-timezone (tz) &body body) => results of body
+#+end_example
+
+Binds =almighty-toki/local-time:*default-timezone*= to =tz= for the duration of =body=. All
+timestamp creation, decoding, and formatting within =body= uses the specified
+timezone by default.
+
+- =tz= (string or timezone object) --- timezone to bind.
+
+This is the primary way to work in a different timezone:
+
+#+begin_src lisp
+;; Create and format in Tokyo:
+(with-timezone ("Asia/Tokyo")
+  (to-datetime (toki 2026 3 15 :hour 14)))
+; => "2026-03-15 14:00:00"
+
+;; Decode an existing timestamp in New York:
+(with-timezone ("America/New_York")
+  (hour (now)))
+; => current hour in New York
+#+end_src

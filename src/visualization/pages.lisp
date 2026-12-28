@@ -17,7 +17,7 @@
                 #:timeline-entry-absolute
                 #:weekday-entries)
   (:import-from #:shemittah/visualization/page
-                #:ac-page
+                #:page
                 #:cycle-name
                 #:inline-script
                 #:timeline-file
@@ -57,7 +57,7 @@ menu of the CYCLES it wrote."
                           (:rounds ", round by round")
                           (:calendar ", month by month")))))
     (write-html
-     (</> (ac-page :title title :css *timeline-css*
+     (</> (page :title title :css *timeline-css*
             (page-header title entries layout links cycles)
             (ecase layout
               (:cycle (cycle-timeline entries))

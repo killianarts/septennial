@@ -1,0 +1,195 @@
+#+TITLE: Rendering Calendars
+#+OPTIONS: toc:2 num:nil
+
+This tutorial generates text and HTML calendars, customizes the first weekday,
+and builds a custom calendar renderer. You'll learn =month-calendar=,
+=print-month=, =print-year=, =format-month-html=, =*first-weekday*=, and the
+iteration helpers.
+
+* Setup
+
+#+begin_src lisp
+(ql:quickload :almighty-toki)
+(use-package :at)
+#+end_src
+
+* Step 1: The Calendar Data Model
+
+=month-calendar= returns raw grid data --- a list of week-lists, each containing
+7 day numbers (0 for padding):
+
+#+begin_src lisp
+(month-calendar 2026 3)
+; => ((0 0 0 0 0 0 1)
+;     (2 3 4 5 6 7 8)
+;     (9 10 11 12 13 14 15)
+;     (16 17 18 19 20 21 22)
+;     (23 24 25 26 27 28 29)
+;     (30 31 0 0 0 0 0))
+#+end_src
+
+March 2026 starts on a Sunday (the 7th column with Monday-first weeks), so the
+first row has six zeros then 1.
+
+=monthrange= gives you the raw numbers:
+
+#+begin_src lisp
+(monthrange 2026 3)
+; => 6, 31
+;; First day is at position 6 (Sunday with Mon=0), 31 days in month
+#+end_src
+
+* Step 2: Text Calendar Output
+
+=print-month= prints directly to =*standard-output*=:
+
+#+begin_src lisp
+(print-month 2026 3)
+;;    March 2026
+;; Mo Tu We Th Fr Sa Su
+;;                    1
+;;  2  3  4  5  6  7  8
+;;  9 10 11 12 13 14 15
+;; 16 17 18 19 20 21 22
+;; 23 24 25 26 27 28 29
+;; 30 31
+#+end_src
+
+=format-month= returns a string instead:
+
+#+begin_src lisp
+(let ((cal-string (format-month 2026 3)))
+  (length cal-string))  ; some positive number
+#+end_src
+
+For a full year:
+
+#+begin_src lisp
+(print-year 2026)
+;; Prints all 12 months arranged 3 per row
+#+end_src
+
+* Step 3: Change the First Weekday
+
+Bind =*first-weekday*= to change which day starts the week:
+
+#+begin_src lisp
+(let ((*first-weekday* :sunday))
+  (print-month 2026 3))
+;;    March 2026
+;; Su Mo Tu We Th Fr Sa
+;;  1  2  3  4  5  6  7
+;;  8  9 10 11 12 13 14
+;; 15 16 17 18 19 20 21
+;; 22 23 24 25 26 27 28
+;; 29 30 31
+#+end_src
+
+Or pass =:firstweekday= to individual functions:
+
+#+begin_src lisp
+(month-calendar 2026 3 :firstweekday :sunday)
+;; Grid starts on Sunday
+#+end_src
+
+For custom UIs, get the ordered weekday labels as a list with =weekday-names=:
+
+#+begin_src lisp
+(weekday-names :style :short)   ; => ("Mo" "Tu" "We" "Th" "Fr" "Sa" "Su")
+(weekday-names :style :long)    ; => ("Monday" … "Sunday")
+
+(let ((*first-weekday* :sunday))
+  (weekday-names :style :medium))
+; => ("Sun" "Mon" "Tue" "Wed" "Thu" "Fri" "Sat")
+#+end_src
+
+* Step 4: HTML Calendars
+
+=format-month-html= returns an HTML table:
+
+#+begin_src lisp
+(format-month-html 2026 3)
+;; Returns string containing:
+;; <table class="month">
+;;   <thead>
+;;     <tr class="month-name"><th colspan="7">March 2026</th></tr>
+;;     <tr><th>Mo</th><th>Tu</th>...<th>Su</th></tr>
+;;   </thead>
+;;   <tbody>
+;;     <tr><td class="noday">&nbsp;</td>...<td class="sun">1</td></tr>
+;;     ...
+;;   </tbody>
+;; </table>
+#+end_src
+
+For a full year with optional CSS:
+
+#+begin_src lisp
+(format-year-html 2026 :css "<style>.month { border-collapse: collapse; }</style>")
+;; Returns complete HTML with year heading, month tables in rows of 3
+#+end_src
+
+* Step 5: Custom Rendering with Iteration Helpers
+
+For custom calendar UIs, use =iter-month-days= and =iter-month-dates=.
+
+=iter-month-days= returns =(day . column)= pairs:
+
+#+begin_src lisp
+(dolist (cell (iter-month-days 2026 3))
+  (destructuring-bind (day . col) cell
+    (when (and (> day 0) (= col 0))  ; Mondays only
+      (format t "Monday the ~Dth~%" day))))
+;; Monday the 2th
+;; Monday the 9th
+;; Monday the 16th
+;; Monday the 23th
+;; Monday the 30th
+#+end_src
+
+=iter-month-dates= returns =toki= instances (or =NIL= for padding):
+
+#+begin_src lisp
+(let ((dates (remove nil (iter-month-dates 2026 3))))
+  (length dates))  ; => 31
+
+;; Use with today? for highlighting:
+(with-frozen-time ((toki 2026 3 15))
+  (dolist (dt (remove nil (iter-month-dates 2026 3)))
+    (when (today? dt)
+      (format t "Today is ~A~%" (to-date dt)))))
+;; Today is 2026-03-15
+#+end_src
+
+* Step 6: Build a Custom Renderer
+
+Combine =iter-month-dates= with predicates for a custom calendar:
+
+#+begin_src lisp
+(defun my-calendar (year month)
+  "Print a month calendar with markers for today and weekends."
+  (format t "~%~10:@<~A ~D~>~%" (aref +month-names+ month) year)
+  (format t "~A~%" (format-week-header))
+  (let ((col 0))
+    (dolist (cell (iter-month-days year month))
+      (destructuring-bind (day . c) cell
+        (declare (ignore c))
+        (if (zerop day)
+            (format t "   ")
+            (format t "~2D " day))
+        (incf col)
+        (when (= col 7)
+          (terpri)
+          (setf col 0))))))
+#+end_src
+
+* What We Learned
+
+- =month-calendar= returns a grid of week-lists with day numbers (0 for
+  padding).
+- =print-month= / =print-year= output text calendars.
+- =format-month= / =format-year= return strings.
+- =*first-weekday*= or =:firstweekday= controls the first day of the week.
+- =format-month-html= / =format-year-html= generate HTML tables.
+- =iter-month-days= gives =(day . column)= for custom rendering.
+- =iter-month-dates= gives =toki= instances for combining with predicates.

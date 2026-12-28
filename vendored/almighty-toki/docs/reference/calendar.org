@@ -1,0 +1,280 @@
+#+TITLE: Reference: Calendar
+#+OPTIONS: toc:2 num:nil
+
+*Module:* =almighty-toki/calendar=
+
+* *first-weekday* [special variable]
+
+#+begin_example
+*first-weekday* => keyword (default :monday)
+#+end_example
+
+Controls which day is considered the first day of the week in calendar
+functions. Accepts =:monday= through =:sunday=.
+
+This variable only affects the calendar module. It does not change =start-of
+:week= (always ISO Monday) or =weekend?= (always Saturday/Sunday).
+
+#+begin_src lisp
+(let ((*first-weekday* :sunday))
+  (month-calendar 2026 3))  ; Sunday-start grid
+#+end_src
+
+* monthrange [function]
+
+#+begin_example
+(monthrange year month &key (firstweekday *first-weekday*))
+  => first-weekday-number, days-in-month
+#+end_example
+
+Returns two values:
+- =first-weekday-number= (integer, 0-6) --- position of the month's first day
+  relative to =firstweekday=.
+- =days-in-month= (integer) --- number of days in the month.
+
+#+begin_src lisp
+(monthrange 2026 3)        ; => 6, 31 (March 1 is Sunday with Mon=0; 31 days)
+(monthrange 2024 2)        ; => ?, 29 (February 2024, leap year)
+#+end_src
+
+* month-calendar [function]
+
+#+begin_example
+(month-calendar year month &key (firstweekday *first-weekday*))
+  => list of week-lists
+#+end_example
+
+Returns a list of 4--6 week-lists. Each week-list contains 7 integers: day
+numbers (1--31) for real days, 0 for padding cells outside the month.
+
+#+begin_src lisp
+(month-calendar 2026 3)
+; => ((0 0 0 0 0 0 1)
+;     (2 3 4 5 6 7 8)
+;     (9 10 11 12 13 14 15)
+;     (16 17 18 19 20 21 22)
+;     (23 24 25 26 27 28 29)
+;     (30 31 0 0 0 0 0))
+#+end_src
+
+* year-calendar [function]
+
+#+begin_example
+(year-calendar year &key (width 3) (firstweekday *first-weekday*))
+  => list of rows
+#+end_example
+
+Returns a list of rows, each containing =width= month-calendars. Default
+=width= is 3, giving 4 rows of 3 months.
+
+#+begin_src lisp
+(length (year-calendar 2026))       ; => 4
+(length (first (year-calendar 2026))) ; => 3
+#+end_src
+
+* weekday-names [function]
+
+#+begin_example
+(weekday-names &key (firstweekday *first-weekday*) (style :short))
+  => list of 7 strings
+#+end_example
+
+Returns weekday name strings in week order, starting at =firstweekday=
+(default =*first-weekday*=).
+
+=style= controls the form of each name:
+
+| Style | Example |
+|-------+------------------|
+| =:short= (default) | ="Mo"=, ="Tu"=, … |
+| =:medium= | ="Mon"=, ="Tue"=, … |
+| =:long= | ="Monday"=, ="Tuesday"=, … |
+
+#+begin_src lisp
+(weekday-names)
+; => ("Mo" "Tu" "We" "Th" "Fr" "Sa" "Su")
+
+(weekday-names :style :medium)
+; => ("Mon" "Tue" "Wed" "Thu" "Fri" "Sat" "Sun")
+
+(weekday-names :style :long)
+; => ("Monday" "Tuesday" "Wednesday" "Thursday" "Friday" "Saturday" "Sunday")
+
+(let ((*first-weekday* :sunday))
+  (weekday-names :style :long))
+; => ("Sunday" "Monday" "Tuesday" "Wednesday" "Thursday" "Friday" "Saturday")
+
+(weekday-names :firstweekday :sunday :style :short)
+; => ("Su" "Mo" "Tu" "We" "Th" "Fr" "Sa")
+#+end_src
+
+* format-week-header [function]
+
+#+begin_example
+(format-week-header &key (firstweekday *first-weekday*) (column-width 2))
+  => string
+#+end_example
+
+Returns the weekday abbreviation header row as a single space-separated
+string. Built from =weekday-names=:
+
+- =column-width= 2: short style (="Mo Tu We Th Fr Sa Su"=)
+- =column-width= 3: medium style (="Mon Tue Wed Thu Fri Sat Sun"=)
+
+#+begin_src lisp
+(format-week-header) ; => "Mo Tu We Th Fr Sa Su"
+(format-week-header :firstweekday :sunday)
+                     ; => "Su Mo Tu We Th Fr Sa"
+#+end_src
+
+* format-month [function]
+
+#+begin_example
+(format-month year month &key (firstweekday *first-weekday*)
+                               (column-width 2) stream)
+  => string or NIL
+#+end_example
+
+Formats a text calendar for one month. Returns a string if =stream= is =NIL=;
+writes to =stream= otherwise.
+
+#+begin_src lisp
+(format-month 2026 3)
+; =>
+; "   March 2026
+; Mo Tu We Th Fr Sa Su
+;                    1
+;  2  3  4  5  6  7  8
+;  9 10 11 12 13 14 15
+; 16 17 18 19 20 21 22
+; 23 24 25 26 27 28 29
+; 30 31"
+#+end_src
+
+* format-year [function]
+
+#+begin_example
+(format-year year &key (months-per-row 3) (spacing 2)
+                       (firstweekday *first-weekday*) stream)
+  => string or NIL
+#+end_example
+
+Formats a full year text calendar with months arranged side-by-side. Returns a
+string if =stream= is =NIL=.
+
+- =months-per-row= (integer, default 3) --- months displayed per row.
+- =spacing= (integer, default 2) --- spaces between month columns.
+
+* print-month [function]
+
+#+begin_example
+(print-month year month &key (firstweekday *first-weekday*)) => NIL
+#+end_example
+
+Prints a text calendar for one month to =*standard-output*=.
+
+#+begin_src lisp
+(print-month 2026 3)
+;; Prints:
+;;    March 2026
+;; Mo Tu We Th Fr Sa Su
+;;                    1
+;;  2  3  4  5  6  7  8
+;; ...
+#+end_src
+
+* print-year [function]
+
+#+begin_example
+(print-year year &key (firstweekday *first-weekday*)) => NIL
+#+end_example
+
+Prints a full year calendar to =*standard-output*=.
+
+* format-month-html [function]
+
+#+begin_example
+(format-month-html year month &key (firstweekday *first-weekday*)
+                                    css-classes)
+  => string
+#+end_example
+
+Returns an HTML =<table>= for one month. Structure:
+
+#+begin_src html
+<table class="month">
+  <thead>
+    <tr class="month-name"><th colspan="7">March 2026</th></tr>
+    <tr><th>Mo</th><th>Tu</th>...</tr>
+  </thead>
+  <tbody>
+    <tr><td class="noday">&nbsp;</td>...<td class="sun">1</td></tr>
+    ...
+  </tbody>
+</table>
+#+end_src
+
+- =css-classes= --- optional list of CSS class names for weekday columns.
+  Defaults to abbreviated day names (="mon"=, ="tue"=, etc.).
+- Empty cells get class ="noday"=.
+
+* format-year-html [function]
+
+#+begin_example
+(format-year-html year &key (width 3)
+                             (firstweekday *first-weekday*)
+                             css)
+  => string
+#+end_example
+
+Returns complete HTML for a full year calendar.
+
+- =width= (integer, default 3) --- months per row.
+- =css= --- optional stylesheet link/content to include.
+
+Structure:
+
+#+begin_src html
+<div class="year-calendar">
+  <h1>2026</h1>
+  <div class="month-row">
+    <!-- width month tables -->
+  </div>
+  ...
+</div>
+#+end_src
+
+* iter-month-days [function]
+
+#+begin_example
+(iter-month-days year month &key (firstweekday *first-weekday*))
+  => list of (day . column) pairs
+#+end_example
+
+Returns a flat list of all cells in the calendar grid. Each element is a cons
+pair =(day . column)= where:
+- =day= is 0 for padding cells, 1--31 for real days.
+- =column= is 0--6 for the position within the week.
+
+The list length is always a multiple of 7.
+
+#+begin_src lisp
+(iter-month-days 2026 3)
+; => ((0 . 0) (0 . 1) ... (1 . 6) (2 . 0) ... (31 . 1) (0 . 2) ...)
+#+end_src
+
+* iter-month-dates [function]
+
+#+begin_example
+(iter-month-dates year month &key (firstweekday *first-weekday*))
+  => list of (toki or NIL)
+#+end_example
+
+Returns a flat list of timestamps for each cell in the calendar grid. =NIL= for
+padding cells, =toki= instances for real days. Useful for calendar applications
+that need timestamp objects.
+
+#+begin_src lisp
+(iter-month-dates 2026 3)
+; => (NIL NIL NIL NIL NIL NIL #<TOKI 2026-03-01> #<TOKI 2026-03-02> ...)
+#+end_src

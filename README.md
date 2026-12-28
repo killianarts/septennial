@@ -62,29 +62,7 @@ git clone https://github.com/killianarts/septennial.git
 cd septennial
 ```
 
-**4. Fetch the dependencies into `vendored/`.**
-
-```sh
-mkdir vendored
-cd vendored
-git clone --depth 1 https://github.com/killianarts/almighty-toki.git
-git clone --depth 1 https://github.com/killianarts/almighty-html.git
-git clone --depth 1 https://gitlab.common-lisp.net/alexandria/alexandria.git
-git clone --depth 1 https://github.com/edicl/cl-ppcre.git
-git clone --depth 1 https://github.com/edicl/cl-unicode.git
-git clone --depth 1 https://github.com/edicl/flexi-streams.git
-git clone --depth 1 https://github.com/trivial-gray-streams/trivial-gray-streams.git
-git clone --depth 1 https://github.com/rudolfochrist/cl-change-case.git
-git clone --depth 1 https://github.com/vindarel/cl-str.git str
-git clone --depth 1 https://github.com/lispci/fiveam.git
-git clone --depth 1 https://github.com/didierverna/asdf-flv.git
-git clone --depth 1 https://github.com/hraban/trivial-backtrace.git
-cd ..
-```
-
-The last three are needed only for the tests.
-
-**5. Run the tests (optional).**
+**4. Run the tests (optional).**
 
 ```sh
 sbcl --non-interactive --load scripts/test.lisp
@@ -92,7 +70,7 @@ sbcl --non-interactive --load scripts/test.lisp
 
 Every suite should report `Fail: 0`. Skipped checks are known limits.
 
-**6. Generate the charts.**
+**5. Generate the charts.**
 
 ```sh
 sbcl --non-interactive --load scripts/write-pages.lisp
@@ -116,7 +94,7 @@ nowhere else. Load it instead of using `vend repl`.
 
 ### Windows
 
-Run these in PowerShell. Only steps 1, 2 and 6 differ from the steps above.
+Run these in PowerShell. Only steps 1, 2 and 5 differ from the steps above.
 
 **1. Install SBCL and git.** Get the SBCL installer (`.msi`) from
 [sbcl.org](https://www.sbcl.org/platform-table.html) and run it. Then
@@ -159,10 +137,10 @@ This replaces any `.sbclrc` you already have. If you have one, add the
 two lines to it instead. If you set a `HOME` environment variable, SBCL
 looks in that folder instead of `C:\Users\<you>`.
 
-**3–5.** Same as above: run the same `git clone`, `cd`, `mkdir` and `sbcl`
+**3–4.** Same as above: run the same `git clone`, `cd` and `sbcl`
 commands in PowerShell.
 
-**6. Generate the charts.** Same as above, but open the page with `start`:
+**5. Generate the charts.** Same as above, but open the page with `start`:
 
 ```powershell
 sbcl --non-interactive --load scripts/write-pages.lisp
@@ -232,7 +210,7 @@ data/                copies of the author's charts
 doc/shemittah/       generated charts and timelines
 scripts/             see above
 references/          original sources, kept to test the ports against; read-only
-vendored/            dependencies; ignored by git
+vendored/            vendored dependencies
 ```
 
 ## Sources and licenses

@@ -1,0 +1,24 @@
+#+TITLE: How-to Guides
+#+OPTIONS: toc:nil num:nil
+
+Task-oriented recipes. Each guide shows you how to accomplish a specific task
+with minimal explanation. Assumes basic familiarity with =almighty-toki= (see
+[[file:../tutorials/getting-started.org][Getting Started]] if you're new).
+
+- [[file:create-and-convert-timestamps.org][Create and Convert Timestamps]] --- From dates, Unix time, strings, local-time
+  objects.
+
+- [[file:work-with-timezones.org][Work with Timezones]] --- Display, create, and compute in different timezones.
+
+- [[file:arithmetic-and-boundaries.org][Arithmetic and Boundaries]] --- Add/subtract time, find period starts/ends,
+  nth weekdays.
+
+- [[file:compare-and-filter.org][Compare and Filter]] --- Predicates, range checks, sorting, filtering lists.
+
+- [[file:format-and-display.org][Format and Display]] --- Output formats for databases, APIs, UIs, HTTP headers.
+
+- [[file:iterate-over-time.org][Iterate Over Time]] --- time-loop recipes for counting, collecting, filtering.
+
+- [[file:test-time-dependent-code.org][Test Time-Dependent Code]] --- Freeze and travel through time in tests.
+
+- [[file:generate-calendars.org][Generate Calendars]] --- Text, HTML, and custom calendar rendering.

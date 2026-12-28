@@ -1,0 +1,83 @@
+#+TITLE: How to Do Arithmetic and Find Boundaries
+#+OPTIONS: toc:2 num:nil
+
+* Add or subtract time
+
+#+begin_src lisp
+(add (today) :days 30)
+(add (today) :months 1 :days 5)
+(subtract (today) :weeks 2)
+(subtract (today) :years 1)
+#+end_src
+
+* Replace specific fields
+
+#+begin_src lisp
+(set-timestamp (now) :hour 9 :minute 0 :second 0)
+(set-timestamp (today) :month 1 :day 1)  ; Jan 1 of this year
+#+end_src
+
+* Start of a period
+
+#+begin_src lisp
+(start-of (now) :day)    ; midnight today
+(start-of (now) :week)   ; Monday 00:00 (ISO)
+(start-of (now) :month)  ; 1st of month
+(start-of (now) :year)   ; Jan 1
+(start-of (now) :hour)   ; top of current hour
+#+end_src
+
+* End of a period
+
+#+begin_src lisp
+(end-of (now) :day)    ; 23:59:59 today
+(end-of (now) :week)   ; Sunday 23:59:59
+(end-of (now) :month)  ; last day of month 23:59:59
+(end-of (now) :year)   ; Dec 31 23:59:59
+#+end_src
+
+* First and last day of month/year
+
+#+begin_src lisp
+(first-of (today) :month)  ; 1st of month, midnight
+(last-of (today) :month)   ; last day of month, midnight
+(first-of (today) :year)   ; Jan 1
+(last-of (today) :year)    ; Dec 31
+#+end_src
+
+* Nth day of month or year
+
+#+begin_src lisp
+(nth-of (today) :month 15)  ; 15th of current month
+(nth-of (today) :year 100)  ; 100th day of year
+#+end_src
+
+* Next or previous weekday
+
+#+begin_src lisp
+(next-weekday (today) :friday)
+(previous-weekday (today) :monday)
+(next-weekday (today) :friday :keep-time t)  ; preserve current time
+#+end_src
+
+* Nth weekday in month (e.g., 3rd Friday)
+
+#+begin_src lisp
+(nth-weekday 3 :friday (today))    ; 3rd Friday of current month
+(nth-weekday 1 :monday (today))    ; 1st Monday
+(nth-weekday -1 :friday (today))   ; last Friday of month
+(nth-weekday -1 :monday (today))   ; last Monday of month
+(nth-weekday -2 :friday (today))   ; second-to-last Friday
+#+end_src
+
+* Get the span of a period
+
+#+begin_src lisp
+(multiple-value-bind (start end) (month-span (today))
+  (format nil "~A to ~A" (to-date start) (to-date end)))
+; => "2026-03-01 to 2026-03-31"
+
+(week-span (today))  ; Monday to Sunday
+(year-span (today))  ; Jan 1 to Dec 31
+(day-span (today))   ; midnight to 23:59:59
+#+end_src

@@ -14,9 +14,8 @@
 ;;;; The last section is different: those already work everywhere, so they
 ;;;; use IS and a regression is a real failure.
 ;;;;
-;;;; Two internal symbols are used deliberately -- CALENDAR/SOLAR's delta T
-;;;; function and LOCAL-TIME's transition vector -- because both defects sit
-;;;; below the exported API.
+;;;; One internal symbol is used deliberately -- CALENDAR/SOLAR's delta T
+;;;; function -- because the defect sits below the exported API.
 
 (defpackage #:calendar/limits-tests
   (:use #:cl)
@@ -68,15 +67,11 @@ with no edit here."
 
 ;;; Helpers.
 
-(defun tz (name)
-  (calendar/solar::canonicalize-timezone name))
-
 (defun clock-minutes (timestamp zone)
   "Local civil time of TIMESTAMP in ZONE, as minutes past midnight."
-  (multiple-value-bind (nsec sec minute hour)
-      (at:decode-timestamp timestamp :timezone (tz zone))
-    (declare (ignore nsec sec))
-    (+ (* 60 hour) minute)))
+  (multiple-value-bind (ts tz) (at:in-timezone timestamp (or zone "UTC"))
+    (+ (* 60 (at:hour ts :timezone tz))
+       (at:minute ts :timezone tz))))
 
 (defparameter *zones*
   (list (list "America/New_York" -74.006d0
@@ -109,10 +104,9 @@ of it.  A check that only asked whether DST was missing would pass it.")
   "ZONE's UTC offset in seconds at noon UTC on the 15th of each month of
 YEAR.  The 15th keeps clear of every transition date these zones use."
   (loop for month from 1 to 12
-        collect (at:timestamp-subtimezone
-                 (at:encode-timestamp 0 0 0 12 15 month year
-                                      :timezone at:+utc-zone+)
-                 (tz zone))))
+        collect (at:offset-seconds
+                 (at:toki year month 15 :hour 12 :timezone "UTC")
+                 :timezone zone)))
 
 (test offsets-past-2100-follow-the-zone-rules
   "Zone rules repeat forever.  With no rule change scheduled, every month of
@@ -135,12 +129,9 @@ is inside the transition table."
 (defun daylight-pattern (zone year)
   "Whether each month of YEAR is on daylight time in ZONE, as a list."
   (loop for month from 1 to 12
-        collect (nth-value 1 (at:timestamp-subtimezone
-                              (at:encode-timestamp 0 0 0 12 15 month year
-                                                   :timezone at:+utc-zone+)
-                              (tz zone)))
-          into flags
-        finally (return (mapcar (lambda (f) (and f t)) flags))))
+        collect (and (at:dst? (at:toki year month 15 :hour 12 :timezone "UTC")
+                              :timezone zone)
+                     t)))
 
 (test daylight-saving-still-alternates-after-the-table-ends
   "Past its last transition a zone freezes in whatever state that transition
@@ -219,15 +210,13 @@ railway time like JMT, which sits seconds away from it."
     (destructuring-bind (zone longitude location) entry
       (declare (ignore longitude location))
       (multiple-value-bind (expected expected-abbrev) (zone-file-first-type zone)
-        (multiple-value-bind (offset dst abbrev)
-            (at:timestamp-subtimezone
-             (at:encode-timestamp 0 0 0 12 15 6 1700 :timezone at:+utc-zone+)
-             (tz zone))
-          (declare (ignore dst))
+        (let ((offset (at:offset-seconds
+                       (at:toki 1700 6 15 :hour 12 :timezone "UTC")
+                       :timezone zone)))
           (known-defect (= offset expected)
-                        "~a: 1700 reads ~a ~ds; the file's own LMT record is ~
+                        "~a: 1700 reads ~ds; the file's own LMT record is ~
                          ~a ~ds, ~d s away"
-                        zone abbrev offset expected-abbrev expected
+                        zone offset expected-abbrev expected
                         (abs (- offset expected))))))))
 
 ;;; Issue 2: the delta T correction is a stack of polynomial pieces that do
@@ -324,8 +313,7 @@ Hebrew dates are a proleptic fiction, as Dershowitz and Reingold say.")
     (let ((date (list 7 1 year)))
       (is (equal date (hebrew-from-absolute (absolute-from-hebrew date)))))))
 
-(test local-time-encodes-extreme-years
-  "local-time is not the limiting factor; it is the zone data that is."
+(test toki-encodes-extreme-years
+  "almighty-toki is not the limiting factor; it is the zone data that is."
   (dolist (year '(-100000 1 100000))
-    (is (typep (at:encode-timestamp 0 0 0 12 15 6 year :timezone at:+utc-zone+)
-               'at:timestamp))))
+    (is (typep (at:toki year 6 15 :hour 12 :timezone "UTC") 'at:toki))))

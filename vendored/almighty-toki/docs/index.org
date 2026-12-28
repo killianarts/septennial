@@ -1,0 +1,61 @@
+#+TITLE: almighty-toki
+#+SUBTITLE: A Pendulum-inspired datetime library for Common Lisp
+#+OPTIONS: toc:2 num:nil
+
+* What is almighty-toki?
+
+=almighty-toki= is a drop-in enhancement layer on top of =local-time=. It adds
+Pendulum-inspired convenience functions --- fluent arithmetic, durations, human
+diffs, predicates, boundaries, calendar rendering, and time-travel testing ---
+while re-exporting every =local-time= symbol so you only need one package.
+
+#+begin_src lisp
+(ql:quickload :almighty-toki)
+(use-package :at)
+
+(to-human (add (today) :weeks 2))          ; => "Sun, Mar 29, 2026 12:00 AM"
+(diff-for-humans (subtract (today) :days 3)) ; => "3 days ago"
+(in-words (toki- (toki 2026 12 31) (toki 2026 1 1)))
+                                            ; => "364 days"
+(time-loop for d from (toki 2026 3 16) to (toki 2026 3 20) by :days
+  collect (to-date d))
+  ; => ("2026-03-16" "2026-03-17" "2026-03-18" "2026-03-19")
+#+end_src
+
+* Installation
+
+#+begin_src lisp
+(ql:quickload :almighty-toki)
+#+end_src
+
+Then use the =almighty-toki= package (nickname =at=):
+
+#+begin_src lisp
+(use-package :at)
+;; or
+(in-package :at)
+#+end_src
+
+* Learning Paths
+
+- [[file:tutorials/index.org][Tutorials]] --- Learn by building complete examples, step by step.
+- [[file:how-to/index.org][How-to Guides]] --- Task-oriented recipes for common operations.
+- [[file:reference/index.org][Reference]] --- Exhaustive API documentation for every exported symbol.
+- [[file:explanation/index.org][Explanation]] --- Design rationale, conventions, and the "why" behind decisions.
+
+* Module Overview
+
+| Module     | Description                                                | Reference  |
+|------------+------------------------------------------------------------+------------|
+| Creation   | =toki=, =today=, =tomorrow=, =yesterday=, =from-timestamp= | [[file:reference/creation.org][creation]]   |
+| Timezone   | =in-timezone=, =with-timezone=                             | [[file:reference/timezone.org][timezone]]   |
+| Arithmetic | =add=, =subtract=, =set-timestamp=                         | [[file:reference/arithmetic.org][arithmetic]] |
+| Duration   | =duration= struct, =toki-=, =toki+=, =in-words=            | [[file:reference/duration.org][duration]]   |
+| Iteration  | =span=, =time-loop= macro                                  | [[file:reference/iteration.org][iteration]]  |
+| Predicates | =today?=, =past?=, =weekend?=, =between?=, etc.            | [[file:reference/predicates.org][predicates]] |
+| Boundaries | =start-of=, =end-of=, =next-weekday=, =nth-weekday=        | [[file:reference/boundaries.org][boundaries]] |
+| Format     | =to-date=, =to-human=, =to-iso=, =to-rfc3339=, etc.        | [[file:reference/format.org][format]]     |
+| Properties | =quarter=, =day-of-year=, =age=, =dst?=, =average=         | [[file:reference/properties.org][properties]] |
+| Diff-Human | =diff-for-humans=                                          | [[file:reference/diff-human.org][diff-human]] |
+| Testing    | =with-frozen-time=, =with-time-travel=                     | [[file:reference/testing.org][testing]]    |
+| Calendar   | =month-calendar=, =print-month=, HTML output               | [[file:reference/calendar.org][calendar]]   |

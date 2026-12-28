@@ -1,0 +1,384 @@
+#+title: almighty-toki
+
+A Pendulum-inspired datetime library for Common Lisp (時 / /toki/ is Japanese
+for time). It builds on an inlined fork of =local-time=, with =uiop= as its only
+runtime dependency. Version 1.0 still re-exports the legacy =local-time= API
+for compatibility, but it is deprecated and will be removed in 2.0.
+
+#+begin_src lisp
+(use-package :at)
+
+;; Assuming today is 2026-03-15 (UTC)
+(to-human (add (today) :weeks 2))
+;; => "Sun, Mar 29, 2026 12:00 AM"
+
+(diff-for-humans (subtract (today) :days 3))
+;; => "3 days ago"
+
+(in-words (toki- (toki 2026 12 31) (toki 2026 1 1)))
+;; => "364 days"
+
+(time-loop for d from (toki 2026 3 15) to (toki 2026 3 19) by :days
+  collect (to-date d))
+;; => ("2026-03-15" "2026-03-16" "2026-03-17" "2026-03-18")
+#+end_src
+
+* Installing
+
+=almighty-toki= isn't in Quicklisp yet. Clone it where ASDF finds it, such as
+=~/common-lisp/=, then load it:
+
+#+begin_src lisp
+(asdf:load-system :almighty-toki)
+;; or
+(ql:quickload :almighty-toki)
+#+end_src
+
+The only runtime dependency is =uiop=, which ships with ASDF.
+
+Use the umbrella package =almighty-toki= (nickname =at=) for the full API,
+including every re-exported =almighty-toki/local-time= symbol:
+
+#+begin_src lisp
+(use-package :at)
+#+end_src
+
+You can also use individual sub-packages directly (for example,
+=almighty-toki/calendar=).
+
+* Deprecation notice
+
+#+begin_quote
+*The legacy =local-time= API is deprecated as of 1.0 and will be removed in 2.0.*
+#+end_quote
+
+The re-exported =local-time= symbols from =almighty-toki/local-time= (such as
+=timestamp-*= accessors, =timestamp== / =timestamp<=, =timestamp+= /
+=timestamp-=, =encode-timestamp=, =adjust-timestamp=, etc.) remain available in
+1.0 for backwards compatibility only. The next major release (2.0) will remove
+them from the public API.
+
+New and existing code should migrate to =almighty-toki='s native API: =toki=,
+=year=…=sec=, =day-of-week=, =add= / =subtract= / =set-timestamp=, =toki== /
+=toki<= / =before?= / =after?=, =to-date= / =to-iso= / =to-rfc3339=, and the
+other functions documented below.
+
+* Core concepts
+
+- *=toki= and inlined =local-time=.* =toki= is a subclass of
+  =almighty-toki/local-time:timestamp= with no extra slots, so every
+  re-exported =local-time= function works on =toki= objects directly.
+  =almighty-toki= carries an inlined fork of =local-time=
+  (=src/local-time.lisp=, package =almighty-toki/local-time=) and bundles the
+  IANA =zoneinfo/= database at the repository root. The fork includes a DST
+  fix upstream declined: after a zone's last table transition the TZif POSIX
+  footer rule applies (so DST keeps alternating past 2037), and local mean
+  time is used before the first transition. Because the package is named
+  =almighty-toki/local-time=, it can coexist with upstream =local-time= in the
+  same image, though their =timestamp= classes are distinct.
+- *Immutable by convention.* All operations return new =toki= or =duration=
+  values; none mutate.
+- *UTC by default.* On load, =*default-timezone*= is set to =+utc-zone+=. Bind
+  a different zone with =with-timezone=, or pass =:timezone= (an IANA name
+  like ="Asia/Tokyo"=, ="UTC"=, ="GMT"=, or a timezone object) to individual
+  functions.
+- *Day-of-week convention.* =day-of-week= and the calendar functions use ISO
+  8601 (=0= = Monday through =6= = Sunday, with the calendar's week start
+  configurable via =*first-weekday*=). The re-exported
+  =timestamp-day-of-week= retains =0= = Sunday.
+
+* Usage
+
+The examples below assume =(use-package :at)= and a current time of
+=2026-03-15 14:30:00 UTC=.
+
+** Creating timestamps
+
+=toki= takes =(year &optional (month 1) (day 1) &key hour minute second nsec timezone)=.
+
+#+begin_src lisp
+(to-iso (toki 2026 3))                  ; => "2026-03-01T00:00:00"
+(type-of (toki 2026 3 15))              ; => TOKI
+(typep (toki 2026 3 15) 'almighty-toki/local-time:timestamp) ; => T
+
+(to-iso (today))                        ; => "2026-03-15T00:00:00"
+(to-date (tomorrow))                    ; => "2026-03-16"
+(to-date (yesterday))                   ; => "2026-03-14"
+(to-iso (from-timestamp 0))             ; => "1970-01-01T00:00:00"
+
+;; Convert a timestamp from parse-timestring / parse-rfc3339-timestring
+(to-human (ensure-toki (parse-timestring "2026-03-15T14:30:00Z")))
+;; => "Sun, Mar 15, 2026 2:30 PM"
+#+end_src
+
+=now= is re-exported from =almighty-toki/local-time=. =from-timestamp= takes
+Unix seconds (an absolute instant, so its =:timezone= keyword is ignored).
+
+** Timezones
+
+Every timestamp represents an absolute instant; timezones control how fields
+are encoded, decoded, and formatted. =in-timezone= resolves a timezone and
+returns =(values toki timezone-object)= without embedding the timezone inside
+the =toki=.
+
+#+begin_src lisp
+(let ((ts (toki 2026 3 15 :hour 14 :minute 30)))
+  (multiple-value-bind (ts-jst tz) (in-timezone ts "Asia/Tokyo")
+    (to-datetime ts-jst :timezone tz))  ; => "2026-03-15 23:30:00"
+
+  (with-timezone ("Asia/Tokyo")
+    (to-datetime ts)                    ; => "2026-03-15 23:30:00"
+    (offset-seconds ts)                 ; => 32400
+    (dst? ts)))                         ; => NIL
+#+end_src
+
+** Reading fields and properties
+
+Short field accessors: =year=, =month=, =day=, =hour=, =minute=, =sec=,
+=millisecond=, =microsecond=, =day-of-week= (ISO), =day-name=, =century=,
+=decade=, =millennium=.
+
+Derived properties, conversions, and extrema: =quarter=, =day-of-year=,
+=week-of-month=, =week-of-year=, =days-in-month-of=, =age=, =average=,
+=to-unix=, =to-universal=, =earliest=, =latest=.
+
+#+begin_src lisp
+(let ((ts (toki 2026 3 15 :hour 14 :minute 30)))
+  (list (year ts) (month ts) (day ts) (hour ts) (minute ts) (sec ts))
+  ;; => (2026 3 15 14 30 0)
+  (list (day-of-week ts) (day-name ts) (quarter ts)
+        (day-of-year ts) (week-of-month ts) (week-of-year ts)
+        (days-in-month-of ts))
+  ;; => (6 "Sunday" 1 74 3 11 31)
+  (list (century ts) (decade ts) (millennium ts))
+  ;; => (21 202 3)
+  (age (toki 2000 1 1)))                ; => 26
+
+(to-unix (toki 1970 1 1))               ; => 0
+(to-universal (toki 1900 1 1))          ; => 0
+(to-date (earliest (toki 2026 5 1) (toki 2026 3 15) (toki 2026 9 1)))
+;; => "2026-03-15"
+(to-date (latest (toki 2026 5 1) (toki 2026 3 15) (toki 2026 9 1)))
+;; => "2026-09-01"
+(to-date (average (toki 2026 3 1) (toki 2026 3 15)))
+;; => "2026-03-08"
+#+end_src
+
+** Arithmetic and boundaries
+
+=add= and =subtract= accept =:years=, =:months=, =:weeks=, =:days=, =:hours=,
+=:minutes=, and =:seconds=. =set-timestamp= takes =:year=,
+=:month=, =:day=, =:hour=, =:minute=, =:second=, =:nsec=, and =:timezone= (note
+=:second=, whereas the field accessor is =sec=).
+
+=start-of= and =end-of= accept =:minute=, =:hour=, =:day=, =:week=, =:month=,
+and =:year=. Also provided: =next-weekday=, =previous-weekday= (with
+=:keep-time=), =first-of=, =last-of=, =nth-of=, and =nth-weekday= (negative
+=n= counts from the end of the =:month= or =:year=).
+
+#+begin_src lisp
+(let ((ts (toki 2026 3 15 :hour 14 :minute 30)))
+  (to-iso (add ts :months 1 :days 2 :hours 3))      ; => "2026-04-17T17:30:00"
+  (to-iso (subtract ts :days 5))                    ; => "2026-03-10T14:30:00"
+  (to-iso (set-timestamp ts :hour 9 :minute 0))     ; => "2026-03-15T09:00:00"
+
+  (to-iso (start-of ts :week))                      ; => "2026-03-09T00:00:00"
+  (to-iso (end-of ts :month))                       ; => "2026-03-31T23:59:59"
+  (to-date (next-weekday ts :monday))               ; => "2026-03-16"
+  (to-iso (previous-weekday ts :friday :keep-time t)) ; => "2026-03-13T14:30:00"
+  (to-date (first-of ts :month))                    ; => "2026-03-01"
+  (to-date (last-of ts :month))                     ; => "2026-03-31"
+  (to-date (nth-of ts :month 10)))                  ; => "2026-03-10"
+
+(to-date (nth-weekday 2 :thursday (toki 2026 11 1))) ; => "2026-11-12"
+(to-date (nth-weekday -1 :friday (toki 2026 3 1)))   ; => "2026-03-27"
+#+end_src
+
+** Predicates and comparisons
+
+Predicates: =today?=, =yesterday?=, =tomorrow?=, =past?=, =future?=,
+=leap-year?= (accepts an integer year or a timestamp), =weekend?=,
+=same-day?=, =same-month?=, =same-year?=, =before?=, =after?=, and =between?=
+(inclusive on both ends).
+
+Comparison aliases: =toki== / =same?=, =toki/== / =not-same?=, =toki<=,
+=toki>=, =toki<== / =same-or-before?=, =toki>== / =same-or-after?=.
+
+#+begin_src lisp
+(let ((ts (toki 2026 3 15 :hour 14 :minute 30)))
+  (today? ts)                                   ; => T
+  (weekend? ts)                                 ; => T
+  (leap-year? 2024)                             ; => T
+  (leap-year? ts)                               ; => NIL
+  (between? ts (toki 2026 3 1) (toki 2026 3 31)) ; => T
+  (toki< (toki 2026 3 1) ts)                    ; => T
+  (same-day? ts (toki 2026 3 15 :hour 23)))     ; => T
+#+end_src
+
+** Durations and human diffs
+
+=duration= is a struct holding =:years=, =:months=, =:weeks=, =:days=,
+=:hours=, =:minutes=, =:seconds=, and =:nanoseconds=.
+
+- =toki-= returns a =duration= when given two timestamps (positive by default
+  with =:absolute t=; pass =:absolute nil= for signed differences), or a new
+  =toki= when subtracting a =duration= from a timestamp.
+- =toki+= adds a =duration= to a timestamp.
+- =duration+=, =duration-=, =duration-zerop=, and =duration-negate= operate
+  on durations.
+- Conversions: =in-years=, =in-months=, =in-weeks=, =in-days=, =in-hours=,
+  =in-minutes=, =in-seconds=, and =total-seconds=. Approximate conversions
+  for years and months use 365.25 days/year and 365.25/12 days/month.
+- =in-words= formats a duration; =diff-for-humans= formats the distance from
+  =now= (or =:other=), optionally with =:absolute t= and =:timezone=.
+
+#+begin_src lisp
+(let ((d (toki- (toki 2026 3 15) (toki 2026 3 1 :hour 2))))
+  (in-words d)                          ; => "13 days 22 hours"
+  (in-hours d)                          ; => 334
+  (in-days d))                          ; => 13
+
+(duration-days (toki- (toki 2026 3 1) (toki 2026 3 4)))               ; => 3
+(duration-days (toki- (toki 2026 3 1) (toki 2026 3 4) :absolute nil)) ; => -3
+
+(to-date (toki+ (toki 2026 3 15) (duration :days 10)))                ; => "2026-03-25"
+(in-words (duration+ (duration :days 2) (duration :hours 5)))         ; => "2 days 5 hours"
+
+(let ((ts (toki 2026 3 15 :hour 14 :minute 30)))
+  (diff-for-humans (subtract (now) :hours 3))            ; => "3 hours ago"
+  (diff-for-humans (toki 2026 3 10) :other ts)           ; => "5 days before"
+  (diff-for-humans (toki 2026 3 10) :other ts :absolute t)) ; => "5 days"
+#+end_src
+
+** Spans and iteration
+
+=span=, =year-span=, =month-span=, =week-span=, and =day-span= each return
+=(values start end)=. =time-loop= supports bounded =from ... to=, unbounded
+=from=, and span =in= forms; any standard =loop= clauses work after the =by=
+clause. End bounds are exclusive unless =:inclusive= is given.
+
+#+begin_src lisp
+;; Bounded with :inclusive
+(time-loop for d from (toki 2026 3 15) to (toki 2026 3 17) :inclusive by :days
+  collect (to-date d))
+;; => ("2026-03-15" "2026-03-16" "2026-03-17")
+
+;; Unbounded (terminate with repeat, until, while, etc.)
+(time-loop for d from (toki 2026 3 15) by :weeks
+  repeat 3
+  collect (to-date d))
+;; => ("2026-03-15" "2026-03-22" "2026-03-29")
+
+;; Iterate over a span
+(time-loop for d in (month-span (toki 2026 3 1)) by :days
+  when (weekend? d)
+  collect (day d))
+;; => (1 7 8 14 15 21 22 28 29)
+#+end_src
+
+** Formatting
+
+For custom format strings, use the re-exported =format-timestring=.
+
+#+begin_src lisp
+(let ((ts (toki 2026 3 15 :hour 14 :minute 30)))
+  (to-date ts)      ; => "2026-03-15"
+  (to-time ts)      ; => "14:30:00"
+  (to-datetime ts)  ; => "2026-03-15 14:30:00"
+  (to-human ts)     ; => "Sun, Mar 15, 2026 2:30 PM"
+  (to-iso ts)       ; => "2026-03-15T14:30:00"
+  (to-rfc3339 ts)   ; => "2026-03-15T14:30:00.000000Z"
+  (to-rfc1123 ts))  ; => "Sun, 15 Mar 2026 14:30:00 +0000"
+#+end_src
+
+** Calendars
+
+Calendar functions default to =*first-weekday*= (=:monday=), and accept
+=:firstweekday= to override it. Functions include =monthrange=,
+=month-calendar=, =year-calendar=, =weekday-names= (=:style= =:short=,
+=:medium=, or =:long=), =format-week-header=, =format-month=, =format-year=,
+=print-month=, =print-year=, =format-month-html=, =format-year-html=,
+=iter-month-days=, and =iter-month-dates=.
+
+#+begin_src lisp
+(weekday-names :firstweekday :sunday :style :medium)
+;; => ("Sun" "Mon" "Tue" "Wed" "Thu" "Fri" "Sat")
+
+(multiple-value-list (monthrange 2026 3))
+;; => (6 31)
+#+end_src
+
+=(format-month 2026 3)= produces:
+
+#+begin_example
+     March 2026
+Mo Tu We Th Fr Sa Su
+                   1
+ 2  3  4  5  6  7  8
+ 9 10 11 12 13 14 15
+16 17 18 19 20 21 22
+23 24 25 26 27 28 29
+30 31
+#+end_example
+
+** Testing time-dependent code
+
+=with-frozen-time= freezes =*clock*= at a fixed timestamp. =with-time-travel=
+shifts the clock by an offset; it continues ticking unless =:freeze t= is
+passed.
+
+#+begin_src lisp
+(with-frozen-time ((toki 2026 3 15 :hour 14 :minute 30))
+  (to-iso (now))                        ; => "2026-03-15T14:30:00"
+  (with-time-travel (:days 7 :freeze t)
+    (to-date (now))))                   ; => "2026-03-22"
+
+;; Clock keeps ticking from 3 days in the future:
+(with-time-travel (:days 3)
+  (now))
+#+end_src
+
+* Package structure
+
+| File                  | Package                    | Main exports                                                           |
+|-----------------------+----------------------------+------------------------------------------------------------------------|
+| =src/local-time.lisp= | =almighty-toki/local-time= | Inlined =local-time= fork (=timestamp=, =now=, =parse-timestring=, …; re-exported API deprecated, removed in 2.0) |
+| =src/creation.lisp=   | =almighty-toki/creation=   | =toki=, =today=, =tomorrow=, =yesterday=, =from-timestamp=, =ensure-toki= |
+| =src/timezone.lisp=   | =almighty-toki/timezone=   | =in-timezone=, =with-timezone=                                         |
+| =src/arithmetic.lisp= | =almighty-toki/arithmetic= | =add=, =subtract=, =set-timestamp=                                     |
+| =src/duration.lisp=   | =almighty-toki/duration=   | =duration=, =toki-=, =toki+=, =duration+=, =in-words=, =in-*=          |
+| =src/predicates.lisp= | =almighty-toki/predicates= | =today?=, =past?=, =leap-year?=, =between?=, =toki== / =same?=, …      |
+| =src/boundaries.lisp= | =almighty-toki/boundaries= | =start-of=, =end-of=, =next-weekday=, =previous-weekday=, =nth-weekday= |
+| =src/iteration.lisp=  | =almighty-toki/iteration=  | =span=, =*-span=, =time-loop=                                          |
+| =src/format.lisp=     | =almighty-toki/format=     | =to-date=, =to-time=, =to-datetime=, =to-human=, =to-iso=, =to-rfc*=   |
+| =src/properties.lisp= | =almighty-toki/properties= | =year=…=sec=, =day-of-week=, =quarter=, =age=, =dst?=, =earliest=, …   |
+| =src/diff-human.lisp= | =almighty-toki/diff-human= | =diff-for-humans=                                                      |
+| =src/testing.lisp=    | =almighty-toki/testing=    | =with-frozen-time=, =with-time-travel=                                 |
+| =src/calendar.lisp=   | =almighty-toki/calendar=   | =*first-weekday*=, =month-calendar=, =weekday-names=, =format-month*=  |
+| =src/package.lisp=    | =almighty-toki= (=at=)     | Umbrella package re-exporting everything above (=local-time= re-exports deprecated; removed in 2.0) |
+
+* Documentation
+
+Full documentation lives under =docs/=:
+
+- [[file:docs/index.org][Documentation index]]
+- [[file:docs/tutorials/index.org][Tutorials]]
+- [[file:docs/how-to/index.org][How-to guides]]
+- [[file:docs/reference/index.org][API reference]]
+- [[file:docs/explanation/index.org][Explanation]]
+
+* Running tests
+
+#+begin_src lisp
+(asdf:test-system :almighty-toki)
+#+end_src
+
+The test system (=almighty-toki/tests=) depends on =lisp-unit2=, =fiasco=,
+and =alexandria=. It runs both the inlined =local-time= suite (=t/local-time/=)
+and all =almighty-toki= test suites (=t/=).
+
+* License
+
+=almighty-toki= is licensed under the MIT license (as declared in
+=almighty-toki.asd=). The inlined =local-time= fork (=src/local-time.lisp=)
+retains its original MIT license — see [[file:LICENSE-local-time][LICENSE-local-time]].

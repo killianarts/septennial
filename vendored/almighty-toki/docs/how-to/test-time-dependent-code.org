@@ -1,0 +1,94 @@
+#+TITLE: How to Test Time-Dependent Code
+#+OPTIONS: toc:2 num:nil
+
+* Freeze time at a specific instant
+
+#+begin_src lisp
+(with-frozen-time ((toki 2026 3 15 :hour 14 :minute 30))
+  (to-datetime (now)))
+; => "2026-03-15 14:30:00"
+#+end_src
+
+* Verify clock doesn't advance
+
+#+begin_src lisp
+(with-frozen-time ((toki 2026 3 15))
+  (let ((t1 (now)))
+    (sleep 1)
+    (timestamp= t1 (now))))
+; => T
+#+end_src
+
+* Travel forward in time
+
+#+begin_src lisp
+(with-time-travel (:days 30)
+  ;; now is 30 days in the future, clock keeps ticking
+  (to-date (today)))
+#+end_src
+
+* Travel backward in time
+
+#+begin_src lisp
+(with-time-travel (:days -7)
+  ;; now is 1 week in the past
+  (to-date (today)))
+#+end_src
+
+* Freeze at an offset
+
+#+begin_src lisp
+(with-time-travel (:days 30 :freeze t)
+  ;; Clock frozen exactly 30 days from now
+  (let ((t1 (now)))
+    (sleep 1)
+    (timestamp= t1 (now))))
+; => T
+#+end_src
+
+* lisp-unit2 test example
+
+#+begin_src lisp
+(lisp-unit2:define-test my-feature-test ()
+  (with-frozen-time ((toki 2026 3 15 :hour 14))
+    (lisp-unit2:assert-true (today? (toki 2026 3 15)))
+    (lisp-unit2:assert-true (past? (toki 2026 3 14)))
+    (lisp-unit2:assert-true (future? (toki 2026 3 16)))))
+#+end_src
+
+* Test predicates with frozen time
+
+#+begin_src lisp
+(with-frozen-time ((toki 2026 6 15 :hour 12))
+  (today? (toki 2026 6 15))     ; => T
+  (past? (toki 2026 6 14))      ; => T
+  (future? (toki 2026 6 16)))   ; => T
+#+end_src
+
+* Test diff-for-humans
+
+#+begin_src lisp
+(with-frozen-time ((toki 2026 3 15 :hour 14 :minute 30))
+  (diff-for-humans (toki 2026 3 15 :hour 14 :minute 25)))
+; => "5 minutes ago"
+#+end_src
+
+* Test age calculations
+
+#+begin_src lisp
+(with-frozen-time ((toki 2026 3 15))
+  (age (toki 1990 3 15)))
+; => 36
+#+end_src
+
+* Nesting
+
+#+begin_src lisp
+(with-frozen-time ((toki 2026 3 15))
+  ;; March 15
+  (with-frozen-time ((toki 2026 6 1))
+    ;; June 1
+    (month (now)))  ; => 6
+  ;; Back to March 15
+  (month (now)))    ; => 3
+#+end_src

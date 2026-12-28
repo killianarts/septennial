@@ -1,0 +1,259 @@
+#+TITLE: Reference: Duration
+#+OPTIONS: toc:2 num:nil
+
+*Module:* =almighty-toki/duration=
+
+* duration [struct]
+
+#+begin_example
+(defstruct duration
+  (years 0) (months 0) (weeks 0) (days 0)
+  (hours 0) (minutes 0) (seconds 0) (nanoseconds 0))
+#+end_example
+
+Holds a time duration as independent components. Components are not normalized
+(90 minutes stays as 90 minutes, not 1 hour 30 minutes). All components default
+to 0.
+
+* duration [function]
+
+#+begin_example
+(duration &key (years 0) (months 0) (weeks 0) (days 0)
+              (hours 0) (minutes 0) (seconds 0) (nanoseconds 0))
+  => duration
+#+end_example
+
+Constructor. Creates a duration with the specified components.
+
+#+begin_src lisp
+(duration :days 5 :hours 3)     ; => #<DURATION 5 days 3 hours>
+(duration :months 2 :days 14)   ; => #<DURATION 2 months 14 days>
+(duration)                      ; => zero duration
+#+end_src
+
+* Accessors
+
+All return integers:
+
+- =duration-years=
+- =duration-months=
+- =duration-weeks=
+- =duration-days=
+- =duration-hours=
+- =duration-minutes=
+- =duration-seconds=
+- =duration-nanoseconds=
+
+#+begin_src lisp
+(duration-days (duration :days 5 :hours 3))  ; => 5
+(duration-hours (duration :days 5 :hours 3)) ; => 3
+#+end_src
+
+* toki- [function]
+
+#+begin_example
+(toki- t1 t2 &key (absolute t)) => duration
+(toki- timestamp duration)      => toki
+#+end_example
+
+Dual behavior based on argument types:
+
+*Two timestamps:* Returns a =duration= representing the difference. The result
+contains days, hours, minutes, and seconds (never months or years).
+
+- =absolute= (boolean, default =T=) --- when =T=, the duration is always
+  positive regardless of argument order. When =NIL=, sign indicates direction.
+
+*Timestamp and duration:* Subtracts the duration from the timestamp. Returns a
+new =toki=.
+
+#+begin_src lisp
+;; Two timestamps:
+(let ((d (toki- (toki 2026 3 15) (toki 2026 3 10))))
+  (duration-days d))  ; => 5
+
+;; Absolute (default):
+(toki- (toki 2026 3 10) (toki 2026 3 15))
+;; Same result: 5 days (absolute)
+
+;; Timestamp minus duration:
+(to-date (toki- (toki 2026 3 15) (duration :days 5)))
+; => "2026-03-10"
+#+end_src
+
+* toki+ [function]
+
+#+begin_example
+(toki+ timestamp duration) => toki
+#+end_example
+
+Adds a =duration= to a =timestamp=. Components are applied in order: years,
+months, weeks, days, hours, minutes, seconds, nanoseconds.
+
+#+begin_src lisp
+(to-date (toki+ (toki 2026 1 1) (duration :months 2 :days 14)))
+; => "2026-03-15"
+#+end_src
+
+* Conversion Functions
+
+All conversion functions truncate to integer. When the duration contains year or
+month components, approximation constants are used (1 year = 365.25 days, 1
+month = 30.436875 days).
+
+** in-years
+
+#+begin_example
+(in-years duration) => integer
+#+end_example
+
+#+begin_src lisp
+(in-years (duration :days 730)) ; => 1
+#+end_src
+
+** in-months
+
+#+begin_example
+(in-months duration) => integer
+#+end_example
+
+#+begin_src lisp
+(in-months (duration :days 90)) ; => 2
+#+end_src
+
+** in-weeks
+
+#+begin_example
+(in-weeks duration) => integer
+#+end_example
+
+#+begin_src lisp
+(in-weeks (duration :days 14)) ; => 2
+#+end_src
+
+** in-days
+
+#+begin_example
+(in-days duration) => integer
+#+end_example
+
+#+begin_src lisp
+(in-days (duration :days 2 :hours 12)) ; => 2
+#+end_src
+
+** in-hours
+
+#+begin_example
+(in-hours duration) => integer
+#+end_example
+
+#+begin_src lisp
+(in-hours (duration :days 2 :hours 12)) ; => 60
+#+end_src
+
+** in-minutes
+
+#+begin_example
+(in-minutes duration) => integer
+#+end_example
+
+#+begin_src lisp
+(in-minutes (duration :hours 2 :minutes 30)) ; => 150
+#+end_src
+
+** in-seconds
+
+#+begin_example
+(in-seconds duration) => integer
+#+end_example
+
+#+begin_src lisp
+(in-seconds (duration :minutes 5)) ; => 300
+#+end_src
+
+** total-seconds
+
+#+begin_example
+(total-seconds duration) => integer or double-float
+#+end_example
+
+Returns the total duration in seconds. Returns =double-float= when years or
+months are present (approximate), =integer= otherwise (exact).
+
+#+begin_src lisp
+(total-seconds (duration :hours 2 :minutes 30)) ; => 9000
+(total-seconds (duration :years 1))              ; => 3.15576d7
+#+end_src
+
+* in-words [function]
+
+#+begin_example
+(in-words duration) => string
+#+end_example
+
+Returns a human-readable string with non-zero components. Handles
+singular/plural ("1 day" vs "2 days"). Zero duration returns ="0 seconds"=.
+
+#+begin_src lisp
+(in-words (duration :days 5 :hours 3))  ; => "5 days 3 hours"
+(in-words (duration :days 1))           ; => "1 day"
+(in-words (duration))                   ; => "0 seconds"
+(in-words (duration :years 1 :months 2 :days 5))
+                                        ; => "1 year 2 months 5 days"
+#+end_src
+
+* Duration Arithmetic
+
+** duration+
+
+#+begin_example
+(duration+ d1 d2) => duration
+#+end_example
+
+Component-wise addition. Does not normalize.
+
+#+begin_src lisp
+(let ((d (duration+ (duration :days 5 :hours 3)
+                    (duration :days 2 :hours 8))))
+  (values (duration-days d) (duration-hours d)))
+; => 7, 11
+#+end_src
+
+** duration-
+
+#+begin_example
+(duration- d1 d2) => duration
+#+end_example
+
+Component-wise subtraction.
+
+#+begin_src lisp
+(let ((d (duration- (duration :days 5) (duration :days 2))))
+  (duration-days d))
+; => 3
+#+end_src
+
+** duration-zerop
+
+#+begin_example
+(duration-zerop duration) => boolean
+#+end_example
+
+Returns =T= if all components are zero.
+
+#+begin_src lisp
+(duration-zerop (duration))           ; => T
+(duration-zerop (duration :seconds 1)) ; => NIL
+#+end_src
+
+** duration-negate
+
+#+begin_example
+(duration-negate duration) => duration
+#+end_example
+
+Returns a new duration with all components negated.
+
+#+begin_src lisp
+(duration-days (duration-negate (duration :days 5))) ; => -5
+#+end_src

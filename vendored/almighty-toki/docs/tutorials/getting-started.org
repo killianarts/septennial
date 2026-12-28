@@ -1,0 +1,166 @@
+#+TITLE: Getting Started with almighty-toki
+#+OPTIONS: toc:2 num:nil
+
+This tutorial walks you from zero to productive with =almighty-toki=. By the
+end, you'll know how to create timestamps, read their components, format them,
+do arithmetic, ask questions about them, and display human-readable differences.
+
+* Load the Library
+
+#+begin_src lisp
+(ql:quickload :almighty-toki)
+(use-package :at)
+#+end_src
+
+The =:at= nickname gives you every =almighty-toki= symbol plus every
+=local-time= symbol in one package.
+
+* Create Timestamps
+
+The =toki= function is your primary constructor. Year is required; everything
+else has sensible defaults.
+
+#+begin_src lisp
+(toki 2026)             ; => 2026-01-01T00:00:00.000000Z
+(toki 2026 3)           ; => 2026-03-01T00:00:00.000000Z
+(toki 2026 3 15)        ; => 2026-03-15T00:00:00.000000Z
+(toki 2026 3 15 :hour 14 :minute 30)
+                        ; => 2026-03-15T14:30:00.000000Z
+#+end_src
+
+For relative dates, use =today=, =tomorrow=, and =yesterday=:
+
+#+begin_src lisp
+(today)      ; => midnight today
+(tomorrow)   ; => midnight tomorrow
+(yesterday)  ; => midnight yesterday
+#+end_src
+
+Convert a Unix timestamp with =from-timestamp=:
+
+#+begin_src lisp
+(from-timestamp 0)          ; => 1970-01-01T00:00:00.000000Z
+(from-timestamp 1710345600) ; => 2024-03-13T17:20:00.000000Z
+#+end_src
+
+* Read Components
+
+Use =local-time= accessors --- they work on =toki= objects directly:
+
+#+begin_src lisp
+(let ((ts (toki 2026 3 15 :hour 14 :minute 30)))
+  (values (timestamp-year ts)    ; => 2026
+          (timestamp-month ts)   ; => 3
+          (timestamp-day ts)     ; => 15
+          (timestamp-hour ts)    ; => 14
+          (timestamp-minute ts)  ; => 30
+          (timestamp-second ts))) ; => 0
+#+end_src
+
+=almighty-toki= adds higher-level properties:
+
+#+begin_src lisp
+(quarter (toki 2026 7 15))      ; => 3
+(day-of-year (toki 2026 3 15))  ; => 74
+(week-of-year (toki 2026 3 15)) ; => 11
+(days-in-month-of (toki 2026 2)) ; => 28
+#+end_src
+
+** TODO Add toki- accessors for toki parts.
+
+* Format Timestamps
+
+Shortcut functions cover the most common output formats:
+
+#+begin_src lisp
+(let ((ts (toki 2026 3 15 :hour 14 :minute 30)))
+  (to-date ts)     ; => "2026-03-15"
+  (to-time ts)     ; => "14:30:00"
+  (to-datetime ts) ; => "2026-03-15 14:30:00"
+  (to-human ts)    ; => "Sun, Mar 15, 2026 2:30 PM"
+  (to-iso ts)      ; => "2026-03-15T14:30:00"
+  (to-rfc3339 ts)  ; => "2026-03-15T14:30:00Z"
+  (to-rfc1123 ts)) ; => "Sun, 15 Mar 2026 14:30:00 +0000"
+#+end_src
+
+For custom formats, use =almighty-toki/local-time:format-timestring= directly with format
+lists.
+** TODO Add token formatting.
+
+* Simple Arithmetic
+
+=add= and =subtract= take keyword arguments for each unit:
+
+#+begin_src lisp
+(to-date (add (toki 2026 3 15) :days 10))
+; => "2026-03-25"
+
+(to-date (add (toki 2026 3 15) :months 1 :days 5))
+; => "2026-04-20"
+
+(to-date (subtract (toki 2026 3 15) :weeks 2))
+; => "2026-03-01"
+#+end_src
+
+Replace specific fields with =set-timestamp=:
+
+#+begin_src lisp
+(to-datetime (set-timestamp (toki 2026 3 15 :hour 14) :hour 9 :minute 30))
+; => "2026-03-15 09:30:00"
+#+end_src
+
+All operations return new =toki= instances. The original is never modified.
+
+* Ask Questions
+
+Predicates return =T= or =NIL=:
+
+#+begin_src lisp
+(past? (toki 2020 1 1))     ; => T
+(future? (toki 2030 1 1))   ; => T
+(leap-year? 2024)           ; => T
+(weekend? (toki 2026 3 15)) ; => T  (it's a Sunday)
+
+(let ((ts (toki 2026 3 15)))
+  (between? ts (toki 2026 3 1) (toki 2026 3 31))) ; => T
+
+(same-month? (toki 2026 3 1) (toki 2026 3 31))    ; => T
+(before? (toki 2026 3 1) (toki 2026 3 15))        ; => T
+#+end_src
+** TODO 
+
+* Human-Readable Differences
+
+=diff-for-humans= describes the distance between a timestamp and now (or
+another timestamp):
+
+#+begin_src lisp
+;; Relative to now:
+(diff-for-humans (subtract (today) :days 3))   ; => "3 days ago"
+(diff-for-humans (add (today) :hours 5))        ; => "in 5 hours"
+
+;; Relative to another timestamp:
+(diff-for-humans (toki 2026 3 10) :other (toki 2026 3 15))
+; => "5 days before"
+
+;; Absolute (no direction):
+(diff-for-humans (toki 2026 3 10) :other (toki 2026 3 15) :absolute t)
+; => "5 days"
+#+end_src
+
+* What We Learned
+
+- =toki= creates timestamps with a natural argument order (year first).
+- =today=, =tomorrow=, =yesterday= give relative dates.
+- =local-time= accessors (=timestamp-year=, etc.) work on =toki= objects.
+- =to-date=, =to-human=, =to-iso=, etc. format timestamps.
+- =add=, =subtract=, =set-timestamp= do immutable arithmetic.
+- =past?=, =weekend?=, =between?=, etc. answer questions.
+- =diff-for-humans= produces human-readable time differences.
+
+* Where to Go Next
+
+- [[file:building-a-schedule.org][Building a Schedule]] --- learn =time-loop= and iteration.
+- [[file:working-with-durations.org][Working with Durations]] --- learn the =duration= type.
+- [[file:rendering-calendars.org][Rendering Calendars]] --- generate text and HTML calendars.
+- [[file:../reference/index.org][Reference]] --- full API documentation.

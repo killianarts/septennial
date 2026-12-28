@@ -1,0 +1,101 @@
+#+TITLE: Reference: Testing
+#+OPTIONS: toc:2 num:nil
+
+*Module:* =almighty-toki/testing=
+
+* with-frozen-time [macro]
+
+#+begin_example
+(with-frozen-time ((timestamp) &body body))
+#+end_example
+
+Freezes the clock at =timestamp= for the duration of =body=. All calls to
+=(almighty-toki/local-time:now)= and =(almighty-toki/local-time:today)= within =body= return the frozen
+time. The clock does not advance even across multiple calls.
+
+- =timestamp= (form evaluating to timestamp or toki) --- the frozen instant.
+
+#+begin_src lisp
+(with-frozen-time ((toki 2026 3 15 :hour 14 :minute 30))
+  (to-datetime (now)))
+; => "2026-03-15 14:30:00"
+
+;; Clock doesn't advance:
+(with-frozen-time ((toki 2026 3 15))
+  (let ((t1 (now)))
+    (sleep 1)
+    (timestamp= t1 (now))))
+; => T
+
+;; Predicates work against frozen time:
+(with-frozen-time ((toki 2026 3 15))
+  (today? (toki 2026 3 15)))
+; => T
+#+end_src
+
+Nesting is supported. Inner =with-frozen-time= overrides outer within its
+scope. The original clock is restored when the form exits.
+
+#+begin_src lisp
+(with-frozen-time ((toki 2026 3 15))
+  (with-frozen-time ((toki 2026 6 1))
+    (month (now)))  ; => 6
+  (timestamp-month (now)))    ; => 3
+#+end_src
+
+* with-time-travel [macro]
+
+#+begin_example
+(with-time-travel ((&key years months days hours minutes seconds)
+                   &key freeze)
+  &body body)
+#+end_example
+
+Offsets the clock by the specified duration for the duration of =body=.
+
+- =:years=, =:months=, =:days=, =:hours=, =:minutes=, =:seconds= (integers,
+  all default 0) --- offset amounts. Positive values move forward, negative
+  values move backward.
+- =:freeze= (boolean, default =NIL=) --- when =T=, the clock is frozen at the
+  offset point (like =with-frozen-time=). When =NIL=, the clock continues
+  ticking from the offset point.
+
+** Without :freeze (clock ticks)
+
+#+begin_src lisp
+(with-time-travel (:days 1)
+  ;; Now is ~24 hours in the future, clock continues
+  (future? (today)))
+; => T (today in the travel context is tomorrow in real time)
+#+end_src
+
+** With :freeze t (clock frozen)
+
+#+begin_src lisp
+(with-time-travel (:days 1 :freeze t)
+  ;; Clock frozen at exactly 24 hours from now
+  (let ((t1 (now)))
+    (sleep 1)
+    (timestamp= t1 (now))))
+; => T
+#+end_src
+
+** Negative offsets (travel backward)
+
+#+begin_src lisp
+(with-time-travel (:days -7)
+  ;; Now is 1 week in the past
+  (past? (add (today) :days 1)))
+; => depends on real time
+#+end_src
+
+** Nesting
+
+Offsets compose. Inner offsets are applied from the inner perspective.
+
+#+begin_src lisp
+(with-time-travel (:days 10)
+  (with-time-travel (:days 5)
+    ;; Now is 15 days in the future
+    ...))
+#+end_src

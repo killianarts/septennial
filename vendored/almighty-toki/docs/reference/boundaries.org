@@ -1,0 +1,204 @@
+#+TITLE: Reference: Boundaries
+#+OPTIONS: toc:2 num:nil
+
+*Module:* =almighty-toki/boundaries=
+
+* start-of [function]
+
+#+begin_example
+(start-of timestamp unit &key timezone) => toki
+#+end_example
+
+Returns the start of the time period =unit= containing =timestamp=.
+
+- =unit= (keyword):
+  - =:minute= --- second 0, nanosecond 0
+  - =:hour= --- minute 0, second 0, nanosecond 0
+  - =:day= --- 00:00:00.000000000
+  - =:week= --- Monday 00:00:00 (ISO convention, not affected by =*first-weekday*=)
+  - =:month= --- 1st day, 00:00:00
+  - =:year= --- January 1, 00:00:00
+- =:timezone= --- optional timezone for decoding.
+
+#+begin_src lisp
+(to-datetime (start-of (toki 2026 3 15 :hour 14 :minute 30) :day))
+; => "2026-03-15 00:00:00"
+
+(to-date (start-of (toki 2026 3 15) :week))
+; => "2026-03-09" (Monday)
+
+(to-date (start-of (toki 2026 3 15) :month))
+; => "2026-03-01"
+
+(to-date (start-of (toki 2026 3 15) :year))
+; => "2026-01-01"
+#+end_src
+
+* end-of [function]
+
+#+begin_example
+(end-of timestamp unit &key timezone) => toki
+#+end_example
+
+Returns the end of the time period =unit= containing =timestamp=.
+
+- =unit= (keyword):
+  - =:minute= --- second 59, nanosecond 999999999
+  - =:hour= --- minute 59, second 59, nanosecond 999999999
+  - =:day= --- 23:59:59.999999999
+  - =:week= --- Sunday 23:59:59 (ISO convention)
+  - =:month= --- last day of month, 23:59:59
+  - =:year= --- December 31, 23:59:59
+- =:timezone= --- optional timezone for decoding.
+
+#+begin_src lisp
+(to-datetime (end-of (toki 2026 3 15) :day))
+; => "2026-03-15 23:59:59"
+
+(to-date (end-of (toki 2026 3 15) :week))
+; => "2026-03-15" (Sunday)
+
+(to-date (end-of (toki 2026 3 15) :month))
+; => "2026-03-31"
+
+(to-date (end-of (toki 2026 2 10) :month))
+; => "2026-02-28"
+
+(to-date (end-of (toki 2024 2 10) :month))
+; => "2024-02-29" (leap year)
+#+end_src
+
+* next-weekday [function]
+
+#+begin_example
+(next-weekday timestamp weekday &key keep-time timezone) => toki
+#+end_example
+
+Returns the next occurrence of =weekday= after =timestamp=. If =timestamp= is
+already on the specified weekday, returns the occurrence 7 days later.
+
+- =weekday= (keyword) --- =:monday=, =:tuesday=, =:wednesday=, =:thursday=,
+  =:friday=, =:saturday=, =:sunday=.
+- =:keep-time= (boolean, default =NIL=) --- when =NIL=, resets time to midnight.
+  When =T=, preserves the original time.
+- =:timezone= (string or timezone, default UTC).
+
+#+begin_src lisp
+;; March 15, 2026 is a Sunday:
+(to-date (next-weekday (toki 2026 3 15) :friday))
+; => "2026-03-20"
+
+(to-date (next-weekday (toki 2026 3 15) :sunday))
+; => "2026-03-22" (next week's Sunday, not today)
+
+(to-datetime (next-weekday (toki 2026 3 15 :hour 14) :monday :keep-time t))
+; => "2026-03-16 14:00:00" (time preserved)
+#+end_src
+
+* previous-weekday [function]
+
+#+begin_example
+(previous-weekday timestamp weekday &key keep-time timezone) => toki
+#+end_example
+
+Returns the previous occurrence of =weekday= before =timestamp=. If
+=timestamp= is already on the specified weekday, returns the occurrence 7 days
+earlier.
+
+- =weekday= (keyword) --- same as =next-weekday=.
+- =:keep-time= (boolean, default =NIL=) --- same as =next-weekday=.
+- =:timezone= (string or timezone, default UTC).
+
+#+begin_src lisp
+(to-date (previous-weekday (toki 2026 3 15) :friday))
+; => "2026-03-13"
+
+(to-date (previous-weekday (toki 2026 3 15) :sunday))
+; => "2026-03-08" (previous week's Sunday)
+#+end_src
+
+* first-of [function]
+
+#+begin_example
+(first-of timestamp unit &key timezone) => toki
+#+end_example
+
+Returns the first day of the =unit= period containing =timestamp=, at midnight.
+
+- =unit= (keyword) --- =:week=, =:month=, =:year=.
+- =:timezone= (string or timezone, default UTC).
+
+#+begin_src lisp
+(to-date (first-of (toki 2026 3 15) :month)) ; => "2026-03-01"
+(to-date (first-of (toki 2026 3 15) :year))  ; => "2026-01-01"
+(to-date (first-of (toki 2026 3 15) :week))  ; => "2026-03-09" (Monday)
+#+end_src
+
+* last-of [function]
+
+#+begin_example
+(last-of timestamp unit &key timezone) => toki
+#+end_example
+
+Returns the last day of the =unit= period containing =timestamp=, at midnight.
+
+- =unit= (keyword) --- =:week=, =:month=, =:year=.
+- =:timezone= (string or timezone, default UTC).
+
+#+begin_src lisp
+(to-date (last-of (toki 2026 3 15) :month)) ; => "2026-03-31"
+(to-date (last-of (toki 2026 3 15) :year))  ; => "2026-12-31"
+(to-date (last-of (toki 2026 3 15) :week))  ; => "2026-03-15" (Sunday)
+#+end_src
+
+* nth-of [function]
+
+#+begin_example
+(nth-of timestamp unit n &key timezone) => toki
+#+end_example
+
+Returns the =n=-th day of the =unit= period containing =timestamp=, at
+midnight.
+
+- =unit= (keyword) --- =:month= or =:year=.
+- =n= (positive integer) --- ordinal day number.
+- =:timezone= (string or timezone, default UTC).
+
+#+begin_src lisp
+(to-date (nth-of (toki 2026 3 15) :month 1))  ; => "2026-03-01"
+(to-date (nth-of (toki 2026 3 15) :month 15)) ; => "2026-03-15"
+(to-date (nth-of (toki 2026 3 15) :year 60))  ; => "2026-03-01" (60th day of 2026)
+#+end_src
+
+* nth-weekday [function]
+
+#+begin_example
+(nth-weekday n weekday timestamp &key (unit :month) timezone) => toki
+#+end_example
+
+Returns the =n=-th occurrence of =weekday= in the =unit= period containing
+=timestamp=.
+
+- =n= (integer) --- positive counts forward from start, negative counts
+  backward from end. -1 = last, -2 = second-to-last.
+- =weekday= (keyword) --- =:monday= through =:sunday=.
+- =timestamp= (timestamp or toki) --- determines which month/year.
+- =:unit= (keyword, default =:month=) --- =:month= or =:year=.
+- =:timezone= (string or timezone, default UTC).
+
+Returns =toki= at midnight. Returns =NIL= if no such occurrence exists (e.g.,
+5th Monday when there are only 4).
+
+#+begin_src lisp
+(to-date (nth-weekday 1 :friday (toki 2026 3)))
+; => "2026-03-06" (1st Friday of March)
+
+(to-date (nth-weekday 3 :monday (toki 2026 3)))
+; => "2026-03-16" (3rd Monday of March)
+
+(to-date (nth-weekday -1 :friday (toki 2026 3)))
+; => "2026-03-27" (last Friday of March)
+
+(to-date (nth-weekday -1 :monday (toki 2026 3)))
+; => "2026-03-30" (last Monday of March)
+#+end_src

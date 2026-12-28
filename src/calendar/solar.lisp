@@ -482,41 +482,23 @@ UT-HOURS may lie outside [0, 24).  DATE's day is truncated to an integer."
                        (truncate (extract-day date))
                        (extract-year date)))
                 day-offset))
-          (at:encode-timestamp 0 sec minute hour day month year
-                               :timezone at:+utc-zone+))))))
-
-(defvar *timezones-loaded* nil)
-
-(defun ensure-timezones ()
-  (unless *timezones-loaded*
-    (at:reread-timezone-repository)
-    (setf *timezones-loaded* t)))
-
-(defun canonicalize-timezone (timezone)
-  "Turn NIL, an IANA name, or an almighty-toki timezone into a timezone object."
-  (cond ((null timezone) at:+utc-zone+)
-        ((stringp timezone)
-         (ensure-timezones)
-         (or (at:find-timezone-by-location-name timezone)
-             (error "Unknown IANA timezone ~S" timezone)))
-        (t timezone)))
+          (at:toki year month day
+                   :hour hour :minute minute :second sec
+                   :timezone "UTC"))))))
 
 (defun timestamp-on-date-p (timestamp date timezone)
-  (multiple-value-bind (nsec ss mm hh day month year)
-      (at:decode-timestamp timestamp :timezone timezone)
-    (declare (ignore nsec ss mm hh))
-    (and (= month (extract-month date))
-         (= day (truncate (extract-day date)))
-         (= year (extract-year date)))))
+  (multiple-value-bind (ts tz) (at:in-timezone timestamp (or timezone "UTC"))
+    (and (= (at:month ts :timezone tz) (extract-month date))
+         (= (at:day ts :timezone tz) (truncate (extract-day date)))
+         (= (at:year ts :timezone tz) (extract-year date)))))
 
 (defun ut-to-local-timestamp (ut-date ut-hours timezone civil-date)
   "Round UT-HOURS on UT-DATE to the nearest minute and return a UTC timestamp
 whose civil date in TIMEZONE is CIVIL-DATE, or NIL if it falls on another
 date (date-line edge) or UT-HOURS is NIL."
   (when ut-hours
-    (let* ((tz (canonicalize-timezone timezone))
-           (ts (ut-hours-to-timestamp ut-date (round-hours-to-minute ut-hours))))
-      (when (timestamp-on-date-p ts civil-date tz)
+    (let ((ts (ut-hours-to-timestamp ut-date (round-hours-to-minute ut-hours))))
+      (when (timestamp-on-date-p ts civil-date timezone)
         ts))))
 
 (defun sunrise-sunset (date latitude longitude
@@ -558,7 +540,7 @@ Friday or erev chag; this function always subtracts the offset."
   (let ((set (sunset date latitude longitude
                      :timezone timezone :depression depression)))
     (when set
-      (at:timestamp- set minutes :minute))))
+      (at:subtract set :minutes minutes :timezone "UTC"))))
 
 (defun havdalah-opinion (opinion)
   "Resolve OPINION to (VALUES DEPRESSION MINUTES); exactly one is non-NIL.
@@ -583,7 +565,7 @@ nightfall may cross midnight; that is a valid result, not an error."
                 :timezone timezone :depression depression)
         (let ((set (sunset date latitude longitude :timezone timezone)))
           (when set
-            (at:timestamp+ set minutes :minute))))))
+            (at:add set :minutes minutes :timezone "UTC"))))))
 
 (defun sunrise-at (date location &key (depression *sunset-depression*))
   (sunrise date (location-latitude location) (location-longitude location)

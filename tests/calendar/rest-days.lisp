@@ -45,13 +45,10 @@
                  :name "New York"))
 
 (defun local-hm (timestamp)
-  (multiple-value-bind (nsec ss mm hh)
-      (at:decode-timestamp
-       timestamp
-       :timezone (calendar/solar::canonicalize-timezone
-                  (location-timezone *nyc*)))
-    (declare (ignore nsec ss))
-    (list hh mm)))
+  (multiple-value-bind (ts tz)
+      (at:in-timezone timestamp (or (location-timezone *nyc*) "UTC"))
+    (list (at:hour ts :timezone tz)
+          (at:minute ts :timezone tz))))
 
 
 (defun heb (month day year)
@@ -180,10 +177,10 @@
   (multiple-value-bind (time after-nightfall)
       (candle-lighting-for (heb 7 8 5787) *nyc*)
     (is (not after-nightfall))
-    (is (at:timestamp= time
-                       (candle-lighting-at (gregorian-from-absolute
-                                            (1- (heb 7 8 5787)))
-                                           *nyc*)))))
+    (is (at:toki= time
+                  (candle-lighting-at (gregorian-from-absolute
+                                       (1- (heb 7 8 5787)))
+                                      *nyc*)))))
 
 (test candles-after-nightfall-when-yom-tov-follows-shabbat
   "Kindling is prohibited on Shabbat, so the second day of Rosh HaShana is
@@ -191,9 +188,9 @@ lit from an existing flame after nightfall."
   (multiple-value-bind (time after-nightfall)
       (candle-lighting-for (heb 7 2 5787) *nyc*)
     (is (not (null after-nightfall)))
-    (is (at:timestamp= time
-                       (havdalah-at (gregorian-from-absolute (heb 7 1 5787))
-                                    *nyc*)))))
+    (is (at:toki= time
+                  (havdalah-at (gregorian-from-absolute (heb 7 1 5787))
+                               *nyc*)))))
 
 (test candles-after-nightfall-on-the-second-day-of-yom-tov
   (multiple-value-bind (time after-nightfall)
@@ -209,10 +206,10 @@ before sunset, not after nightfall."
     (multiple-value-bind (time after-nightfall)
         (candle-lighting-for shabbat *nyc*)
       (is (not after-nightfall))
-      (is (at:timestamp= time
-                         (candle-lighting-at (gregorian-from-absolute
-                                              (1- shabbat))
-                                             *nyc*))))))
+      (is (at:toki= time
+                    (candle-lighting-at (gregorian-from-absolute
+                                         (1- shabbat))
+                                        *nyc*))))))
 
 ;;; When havdalah is said.
 
@@ -221,5 +218,5 @@ before sunset, not after nightfall."
   (let ((expected (havdalah-at (gregorian-from-absolute (heb 1 17 5786)) *nyc*)))
     (dolist (day (list (heb 1 15 5786) (heb 1 16 5786) (heb 1 17 5786)))
       (multiple-value-bind (time date) (havdalah-for day *nyc*)
-        (is (at:timestamp= expected time))
+        (is (at:toki= expected time))
         (is (equal (gregorian-from-absolute (heb 1 17 5786)) date))))))

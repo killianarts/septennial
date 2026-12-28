@@ -1,0 +1,256 @@
+#+TITLE: Reference: Properties
+#+OPTIONS: toc:2 num:nil
+
+*Module:* =almighty-toki/properties=
+
+* Accessors
+
+Thin wrappers around =local-time= timestamp accessors. They decode using
+=*default-timezone*= (UTC by default, overridable with =with-timezone=).
+
+| Function | Returns |
+|----------------+--------------------------------------|
+| =year= | integer |
+| =month= | integer (1--12) |
+| =day= | integer (1--31) |
+| =hour= | integer (0--23) |
+| =minute= | integer (0--59) |
+| =sec= | integer (0--59) |
+| =day-of-week= | integer (0=Monday, 6=Sunday, ISO) |
+| =day-name= | string (e.g. "Monday") |
+| =millisecond= | integer (0--999) |
+| =microsecond= | integer (0--999999) |
+| =century= | integer (e.g. 21 for 2026) |
+| =decade= | integer (e.g. 202 for 2026) |
+| =millennium= | integer (e.g. 3 for 2026) |
+
+#+begin_src lisp
+(let ((ts (toki 2026 3 15 :hour 14 :minute 30 :second 45)))
+  (year ts)         ; => 2026
+  (month ts)        ; => 3
+  (day ts)          ; => 15
+  (hour ts)         ; => 14
+  (minute ts)       ; => 30
+  (sec ts)          ; => 45
+  (day-of-week ts)  ; => 6 (Sunday, ISO)
+  (day-name ts)     ; => "Sunday"
+  (millisecond ts)  ; => 0
+  (microsecond ts)  ; => 0
+  (century ts)      ; => 21
+  (decade ts)       ; => 202
+  (millennium ts))  ; => 3
+#+end_src
+
+* Conversions
+
+** to-unix [function]
+
+#+begin_example
+(to-unix timestamp) => integer
+#+end_example
+
+Returns the number of seconds since the Unix epoch (1970-01-01 00:00:00 UTC).
+
+#+begin_src lisp
+(to-unix (toki 1970 1 1))    ; => 0
+(to-unix (toki 2026 3 15))   ; => 1773705600
+#+end_src
+
+** to-universal [function]
+
+#+begin_example
+(to-universal timestamp) => integer
+#+end_example
+
+Returns the number of seconds since the universal time epoch (1900-01-01
+00:00:00 UTC), compatible with Common Lisp =get-universal-time=.
+
+#+begin_src lisp
+(to-universal (toki 2026 3 15))   ; => 3982521600
+#+end_src
+
+* Min/Max
+
+** earliest [function]
+
+#+begin_example
+(earliest &rest timestamps) => toki
+#+end_example
+
+Returns the earliest (minimum) timestamp from the arguments.
+
+#+begin_src lisp
+(to-date (earliest (toki 2026 3 15) (toki 2026 1 1) (toki 2026 12 31)))
+; => "2026-01-01"
+#+end_src
+
+** latest [function]
+
+#+begin_example
+(latest &rest timestamps) => toki
+#+end_example
+
+Returns the latest (maximum) timestamp from the arguments.
+
+#+begin_src lisp
+(to-date (latest (toki 2026 3 15) (toki 2026 1 1) (toki 2026 12 31)))
+; => "2026-12-31"
+#+end_src
+
+* Derived Properties
+
+* quarter [function]
+
+#+begin_example
+(quarter timestamp &key timezone) => integer (1-4)
+#+end_example
+
+Returns which quarter of the year the timestamp falls in.
+
+- =:timezone= (string or timezone, default UTC).
+
+| Months | Quarter |
+|--------+---------|
+| 1-3 | 1 |
+| 4-6 | 2 |
+| 7-9 | 3 |
+| 10-12 | 4 |
+
+#+begin_src lisp
+(quarter (toki 2026 3 15))  ; => 1
+(quarter (toki 2026 7 1))   ; => 3
+(quarter (toki 2026 12 31)) ; => 4
+#+end_src
+
+* day-of-year [function]
+
+#+begin_example
+(day-of-year timestamp &key timezone) => integer (1-366)
+#+end_example
+
+Returns the ordinal day of the year.
+
+- =:timezone= (string or timezone, default UTC).
+
+#+begin_src lisp
+(day-of-year (toki 2026 1 1))   ; => 1
+(day-of-year (toki 2026 3 15))  ; => 74
+(day-of-year (toki 2026 12 31)) ; => 365
+(day-of-year (toki 2024 12 31)) ; => 366 (leap year)
+#+end_src
+
+* week-of-month [function]
+
+#+begin_example
+(week-of-month timestamp &key timezone) => integer (1-6)
+#+end_example
+
+Returns which week of the month the timestamp falls in. Week 1 contains day 1;
+a new week starts on Monday.
+
+- =:timezone= (string or timezone, default UTC).
+
+#+begin_src lisp
+(week-of-month (toki 2026 3 1))  ; => 1
+(week-of-month (toki 2026 3 15)) ; => 2 or 3 (depends on month start)
+#+end_src
+
+* week-of-year [function]
+
+#+begin_example
+(week-of-year timestamp &key timezone) => integer (1-53)
+#+end_example
+
+Returns the ISO 8601 week number. Week 1 is the week containing the first
+Thursday of the year.
+
+- =:timezone= (string or timezone, default UTC).
+
+#+begin_src lisp
+(week-of-year (toki 2026 1 1))   ; => 1
+(week-of-year (toki 2026 3 15))  ; => 11
+(week-of-year (toki 2026 12 31)) ; => 53
+#+end_src
+
+* days-in-month-of [function]
+
+#+begin_example
+(days-in-month-of timestamp &key timezone) => integer (28-31)
+#+end_example
+
+Returns the number of days in the month of the given timestamp. Handles leap
+years correctly.
+
+- =:timezone= (string or timezone, default UTC).
+
+#+begin_src lisp
+(days-in-month-of (toki 2026 2))  ; => 28
+(days-in-month-of (toki 2024 2))  ; => 29 (leap year)
+(days-in-month-of (toki 2026 3))  ; => 31
+(days-in-month-of (toki 2026 4))  ; => 30
+#+end_src
+
+* age [function]
+
+#+begin_example
+(age birthdate &key timezone) => integer
+#+end_example
+
+Returns the number of whole years from =birthdate= to =(now)=.
+
+#+begin_src lisp
+;; If today is 2026-03-15:
+(age (toki 1990 3 15)) ; => 36
+(age (toki 1990 3 16)) ; => 35 (birthday hasn't happened yet)
+#+end_src
+
+* offset-seconds [function]
+
+#+begin_example
+(offset-seconds timestamp &key timezone) => integer
+#+end_example
+
+Returns the UTC offset in seconds for =timestamp= in the given timezone.
+
+- =:timezone= (string or timezone, default UTC).
+
+#+begin_src lisp
+(offset-seconds (toki 2026 3 15) :timezone "Asia/Tokyo")
+; => 32400 (UTC+9)
+
+(offset-seconds (toki 2026 7 15) :timezone "America/New_York")
+; => -14400 (UTC-4, EDT)
+
+(offset-seconds (toki 2026 1 15) :timezone "America/New_York")
+; => -18000 (UTC-5, EST)
+#+end_src
+
+* dst? [function]
+
+#+begin_example
+(dst? timestamp &key timezone) => boolean
+#+end_example
+
+Returns =T= if Daylight Saving Time is active for =timestamp= in the given
+timezone.
+
+- =:timezone= (string or timezone, default UTC).
+
+#+begin_src lisp
+(dst? (toki 2026 7 15) :timezone "America/New_York")  ; => T (summer, EDT)
+(dst? (toki 2026 1 15) :timezone "America/New_York")  ; => NIL (winter, EST)
+(dst? (toki 2026 3 15) :timezone "Asia/Tokyo")         ; => NIL (no DST in Japan)
+#+end_src
+
+* average [function]
+
+#+begin_example
+(average ts1 ts2) => toki
+#+end_example
+
+Returns the midpoint timestamp between =ts1= and =ts2=.
+
+#+begin_src lisp
+(to-date (average (toki 2026 3 10) (toki 2026 3 20)))
+; => "2026-03-15"
+#+end_src

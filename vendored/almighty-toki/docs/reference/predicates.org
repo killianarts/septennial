@@ -1,0 +1,263 @@
+#+TITLE: Reference: Predicates
+#+OPTIONS: toc:2 num:nil
+
+*Module:* =almighty-toki/predicates=
+
+All predicates return =T= or =NIL=.
+
+* today? [function]
+
+#+begin_example
+(today? timestamp) => boolean
+#+end_example
+
+Returns =T= if =timestamp= falls on today's date (same year, month, day).
+
+#+begin_src lisp
+(today? (today))                    ; => T
+(today? (toki 2020 1 1))           ; => NIL
+(today? (add (today) :hours 12))   ; => T (same day, different time)
+#+end_src
+
+* yesterday? [function]
+
+#+begin_example
+(yesterday? timestamp) => boolean
+#+end_example
+
+Returns =T= if =timestamp= falls on yesterday's date.
+
+* tomorrow? [function]
+
+#+begin_example
+(tomorrow? timestamp) => boolean
+#+end_example
+
+Returns =T= if =timestamp= falls on tomorrow's date.
+
+* past? [function]
+
+#+begin_example
+(past? timestamp) => boolean
+#+end_example
+
+Returns =T= if =timestamp= is before =(now)=. Compares instants, not dates.
+
+#+begin_src lisp
+(past? (toki 2020 1 1))  ; => T
+(past? (toki 2030 1 1))  ; => NIL
+#+end_src
+
+* future? [function]
+
+#+begin_example
+(future? timestamp) => boolean
+#+end_example
+
+Returns =T= if =timestamp= is after =(now)=.
+
+#+begin_src lisp
+(future? (toki 2030 1 1))  ; => T
+(future? (toki 2020 1 1))  ; => NIL
+#+end_src
+
+* leap-year? [function]
+
+#+begin_example
+(leap-year? year-or-timestamp &key timezone) => boolean
+#+end_example
+
+Returns =T= if the year is a leap year. Accepts an integer year or a timestamp
+(extracts the year).
+
+- =:timezone= (string or timezone, default UTC) --- only used
+  when the argument is a timestamp.
+
+Leap year rule: divisible by 4, except centuries (divisible by 100), unless also
+divisible by 400.
+
+#+begin_src lisp
+(leap-year? 2024)            ; => T
+(leap-year? 2025)            ; => NIL
+(leap-year? 2000)            ; => T  (divisible by 400)
+(leap-year? 1900)            ; => NIL (divisible by 100, not 400)
+(leap-year? (toki 2024 6))  ; => T
+#+end_src
+
+* weekend? [function]
+
+#+begin_example
+(weekend? timestamp &key timezone) => boolean
+#+end_example
+
+Returns =T= for Saturday or Sunday. Uses =local-time= day-of-week convention
+(0=Sunday, 6=Saturday). Not affected by =*first-weekday*=.
+
+- =:timezone= (string or timezone, default UTC).
+
+#+begin_src lisp
+(weekend? (toki 2026 3 14)) ; => T  (Saturday)
+(weekend? (toki 2026 3 15)) ; => T  (Sunday)
+(weekend? (toki 2026 3 16)) ; => NIL (Monday)
+#+end_src
+
+* same-day? [function]
+
+#+begin_example
+(same-day? ts1 ts2) => boolean
+#+end_example
+
+Returns =T= if both timestamps fall on the same calendar date (year, month, and
+day).
+
+#+begin_src lisp
+(same-day? (toki 2026 3 15) (toki 2026 3 15 :hour 23)) ; => T
+(same-day? (toki 2026 3 15) (toki 2026 3 16))           ; => NIL
+#+end_src
+
+* same-month? [function]
+
+#+begin_example
+(same-month? ts1 ts2 &key timezone) => boolean
+#+end_example
+
+Returns =T= if both timestamps fall in the same month and year.
+
+- =:timezone= (string or timezone, default UTC).
+
+#+begin_src lisp
+(same-month? (toki 2026 3 1) (toki 2026 3 31)) ; => T
+(same-month? (toki 2026 3 1) (toki 2025 3 1))  ; => NIL (different year)
+#+end_src
+
+* same-year? [function]
+
+#+begin_example
+(same-year? ts1 ts2 &key timezone) => boolean
+#+end_example
+
+Returns =T= if both timestamps fall in the same year.
+
+- =:timezone= (string or timezone, default UTC).
+
+#+begin_src lisp
+(same-year? (toki 2026 1 1) (toki 2026 12 31)) ; => T
+(same-year? (toki 2025 12 31) (toki 2026 1 1)) ; => NIL
+#+end_src
+
+* before? [function]
+
+#+begin_example
+(before? ts1 ts2) => boolean
+#+end_example
+
+Returns =T= if =ts1= is strictly before =ts2=. Equivalent to =timestamp<=.
+
+#+begin_src lisp
+(before? (toki 2026 3 1) (toki 2026 3 15)) ; => T
+(before? (toki 2026 3 15) (toki 2026 3 15)) ; => NIL (equal)
+#+end_src
+
+* after? [function]
+
+#+begin_example
+(after? ts1 ts2) => boolean
+#+end_example
+
+Returns =T= if =ts1= is strictly after =ts2=. Equivalent to =timestamp>=.
+
+#+begin_src lisp
+(after? (toki 2026 3 15) (toki 2026 3 1)) ; => T
+#+end_src
+
+* between? [function]
+
+#+begin_example
+(between? timestamp start end) => boolean
+#+end_example
+
+Returns =T= if =timestamp= is within the range [=start=, =end=] (inclusive on
+both ends).
+
+#+begin_src lisp
+(between? (toki 2026 3 15) (toki 2026 3 1) (toki 2026 3 31)) ; => T
+(between? (toki 2026 3 1) (toki 2026 3 1) (toki 2026 3 31))  ; => T (inclusive start)
+(between? (toki 2026 3 31) (toki 2026 3 1) (toki 2026 3 31)) ; => T (inclusive end)
+(between? (toki 2026 4 1) (toki 2026 3 1) (toki 2026 3 31))  ; => NIL
+#+end_src
+
+* Comparison Operators
+
+These functions compare two timestamps. Each has both a =toki*= name and an
+English name; they are equivalent.
+
+| =toki*= name | English name | Meaning |
+|--------------+-----------------+-------------------------------------|
+| =toki== | =same?= | exact equality |
+| =toki/== | =not-same?= | not equal |
+| =toki<= | =before?= | strictly before |
+| =toki>= | =after?= | strictly after |
+| =toki<== | =same-or-before?= | before or equal |
+| =toki>== | =same-or-after?= | after or equal |
+
+=before?= and =after?= are documented above; =toki<= and =toki>= are aliases
+for them.
+
+** same? / toki= [function]
+
+#+begin_example
+(same? ts1 ts2) => boolean
+(toki= ts1 ts2) => boolean
+#+end_example
+
+Returns =T= if =ts1= and =ts2= represent the same instant.
+
+#+begin_src lisp
+(same? (toki 2026 3 15) (toki 2026 3 15))   ; => T
+(toki= (toki 2026 3 15) (toki 2026 3 15))   ; => T (same as same?)
+(same? (toki 2026 3 15) (toki 2026 3 16))   ; => NIL
+#+end_src
+
+** not-same? / toki/= [function]
+
+#+begin_example
+(not-same? ts1 ts2) => boolean
+(toki/= ts1 ts2) => boolean
+#+end_example
+
+Returns =T= if =ts1= and =ts2= do not represent the same instant.
+
+#+begin_src lisp
+(not-same? (toki 2026 3 15) (toki 2026 3 16))  ; => T
+(toki/= (toki 2026 3 15) (toki 2026 3 16))     ; => T (same as not-same?)
+#+end_src
+
+** same-or-before? / toki<= [function]
+
+#+begin_example
+(same-or-before? ts1 ts2) => boolean
+(toki<= ts1 ts2) => boolean
+#+end_example
+
+Returns =T= if =ts1= is before or at the same instant as =ts2=.
+
+#+begin_src lisp
+(same-or-before? (toki 2026 3 15) (toki 2026 3 15)) ; => T (equal)
+(toki<= (toki 2026 3 14) (toki 2026 3 15))           ; => T (before)
+(toki<= (toki 2026 3 16) (toki 2026 3 15))           ; => NIL (after)
+#+end_src
+
+** same-or-after? / toki>= [function]
+
+#+begin_example
+(same-or-after? ts1 ts2) => boolean
+(toki>= ts1 ts2) => boolean
+#+end_example
+
+Returns =T= if =ts1= is after or at the same instant as =ts2=.
+
+#+begin_src lisp
+(same-or-after? (toki 2026 3 15) (toki 2026 3 15)) ; => T (equal)
+(toki>= (toki 2026 3 16) (toki 2026 3 15))          ; => T (after)
+(toki>= (toki 2026 3 14) (toki 2026 3 15))          ; => NIL (before)
+#+end_src

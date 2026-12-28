@@ -7,6 +7,4 @@ tmp/
 .projectile
 *.da64fsl
 
-# Fetched by `vend get`; almighty-html is a symlink to a local checkout.
-vendored/
 .claude

@@ -1,0 +1,154 @@
+#+TITLE: toki and local-time
+#+OPTIONS: toc:2 num:nil
+
+* The Subclass Decision
+
+The original design considered wrapping =almighty-toki/local-time:timestamp= in a CLOS class
+with an extra timezone slot. Code review ([[file:../../FEEDBACK.md][FEEDBACK.md]]) identified the cost:
+=local-time= exports ~80 symbols, and every one would need a delegation method
+or accessor. Users who already know =local-time= would be unable to pass
+=almighty-toki= objects directly to =local-time= functions.
+
+The solution: make =toki= a subclass of =almighty-toki/local-time:timestamp= with no extra
+slots.
+
+#+begin_src lisp
+(defclass toki (almighty-toki/local-time:timestamp) ())
+#+end_src
+
+Because =almighty-toki/local-time:timestamp= is a standard CLOS class (not a struct), CLOS
+subclassing works. All =local-time= generics dispatch on =toki= objects
+directly. No delegation, no wrappers.
+
+* What "No Extra Slots" Means
+
+=toki= adds nothing to the =timestamp= representation. A =toki= instance has
+exactly the same slots as a =timestamp=: day, sec, and nsec. The only
+difference is the class name, which lets =almighty-toki= functions guarantee
+their return type:
+
+#+begin_src lisp
+(type-of (toki 2026 3 15))    ; => TOKI
+(typep (toki 2026 3 15) 'almighty-toki/local-time:timestamp) ; => T
+#+end_src
+
+This means:
+
+- =toki= objects /are/ timestamps. Every =local-time= function works.
+- =year=, =month=, =day=, etc. provide a consistent short-name accessor API. The underlying =timestamp-*= functions also work directly.
+- =toki==, =toki<=, =same-day?=, =before?=, etc. work across =toki= and =timestamp=.
+
+* The inlined local-time
+
+=almighty-toki= does not depend on the upstream =local-time= system. Its code
+is inlined as the package =almighty-toki/local-time=, so =toki= subclasses
+=almighty-toki/local-time:timestamp=, not =local-time:timestamp=. The two
+packages can be loaded in the same image without conflict, but their
+=timestamp= classes are unrelated. Convert at the boundary if you mix them.
+
+* ensure-toki
+
+When =almighty-toki= functions receive a =almighty-toki/local-time:timestamp= that isn't
+already a =toki=, they need to convert it. =ensure-toki= handles this:
+
+#+begin_src lisp
+(ensure-toki some-local-time-timestamp) ; => toki instance
+(ensure-toki already-a-toki)            ; => returns as-is
+#+end_src
+
+Internally, =ensure-toki= clones the timestamp and uses =change-class= to
+produce a =toki= instance. This is a shallow conversion --- the instant
+represented doesn't change.
+
+All =almighty-toki= functions call =ensure-toki= on their return values, so the
+type guarantee holds: every function returns a =toki=.
+
+* Re-exporting Strategy
+
+The =almighty-toki= package imports and re-exports every public symbol from
+=local-time=. This means users only need one =use-package=:
+
+#+begin_src lisp
+(use-package :at)  ; gets both local-time and almighty-toki symbols
+#+end_src
+
+The full list of re-exported symbols is in [[file:../reference/index.org][the reference index]].
+
+* When to Use local-time Directly
+
+=almighty-toki= doesn't wrap every =local-time= capability. For these tasks,
+use =local-time= functions directly (they're re-exported, so no extra package
+needed):
+
+- *Custom format strings*: =format-timestring= with format lists.
+- *Parsing*: =parse-timestring=, =parse-rfc3339-timestring=.
+- *Julian dates*: =astronomical-julian-date=, =modified-julian-date=.
+- *Timestamp comparison operators*: =timestamp<=, =timestamp>=, =timestamp==
+  (though =toki<=, =toki>=, =toki==, =before?=, =after?=, =between?= are often
+  more readable).
+- *Low-level encoding*: =encode-timestamp=, =make-timestamp=.
+- *Universal/Unix time conversion*: =to-universal= and =to-unix= wrap
+  the =timestamp-*= versions. =universal-to-timestamp= and =unix-to-timestamp=
+  are available for the reverse direction.
+
+* Timezone Handling
+
+=almighty-toki= doesn't add a timezone slot. Instead, it uses
+=*default-timezone*= to control how timestamps are encoded, decoded, and
+displayed. On load, =almighty-toki= sets =*default-timezone*= to UTC,
+so all =toki= objects are created and interpreted in UTC by default,
+regardless of the host system's locale.
+
+To work in a different timezone:
+
+- =with-timezone= binds =*default-timezone*= for a block of code. This is the
+  primary way to work in a different timezone.
+- Most functions accept a =:timezone= keyword for one-off overrides.
+- =in-timezone= resolves a timezone string and returns it alongside a clone of
+  the timestamp. It does not change how the timestamp decodes --- the caller
+  must pass the returned timezone object to accessors/formatters via =:timezone=.
+- The =toki= constructor accepts =:timezone= to encode in a specific zone.
+
+This approach avoids the "always-aware" vs "naive" debate entirely. Every
+timestamp represents an absolute instant (seconds since epoch). The timezone is
+a display concern, controlled by the dynamic environment.
+
+#+begin_src lisp
+;; Default is UTC
+(toki 2026 3 15 :hour 15)  ; => March 15 at 15:00 UTC
+
+;; Explicit timezone
+(toki 2026 3 15 :hour 15 :timezone "Asia/Tokyo")  ; => March 15 at 15:00 JST
+
+;; Block-scoped timezone
+(with-timezone ("Asia/Tokyo")
+  (toki 2026 3 15 :hour 15))  ; => March 15 at 15:00 JST
+#+end_src
+
+* Timezone Consistency
+
+All =almighty-toki= functions that decode calendar fields (month, day,
+day-of-week, year) from a timestamp use UTC by default (via =*default-timezone*=,
+which =almighty-toki= sets to UTC on load), and accept an optional =:timezone=
+keyword to override it. This ensures consistent behavior across modules.
+
+Without this consistency, a timestamp like =2026-03-15 01:00 Asia/Tokyo= (which
+is =2026-03-14 16:00 UTC=) would return different dates depending on which
+function you called. For example, =quarter= might say Q1 (March in Tokyo) while
+=start-of :day= might snap to March 14 midnight (the UTC date).
+
+The rule is simple: every function that needs to know "what day/month/year is
+this?" decodes via UTC (or an explicit =:timezone= / =with-timezone= override).
+Functions that only compare instants (=before?=, =after?=, =between?=,
+=past?=, =future?=) don't need timezone information since they compare absolute
+times.
+
+#+begin_src lisp
+;; All functions agree on the local date
+(with-timezone ("Asia/Tokyo")
+  (let ((ts (toki 2026 3 15 :hour 1)))  ; March 15 in Tokyo, March 14 in UTC
+    (quarter ts)                         ; => 1 (March in Tokyo)
+    (day-of-year ts)                     ; => 74 (March 15)
+    (weekend? ts)                        ; => T (Sunday in Tokyo)
+    (to-date (start-of ts :day))))       ; => "2026-03-15"
+#+end_src

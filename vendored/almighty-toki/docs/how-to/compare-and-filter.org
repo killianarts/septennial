@@ -1,0 +1,81 @@
+#+TITLE: How to Compare and Filter Timestamps
+#+OPTIONS: toc:2 num:nil
+
+* Check if a timestamp is today, past, or future
+
+#+begin_src lisp
+(today? some-ts)
+(yesterday? some-ts)
+(tomorrow? some-ts)
+(past? some-ts)
+(future? some-ts)
+#+end_src
+
+* Compare two timestamps
+
+#+begin_src lisp
+(before? ts1 ts2)   ; ts1 < ts2
+(after? ts1 ts2)    ; ts1 > ts2
+(timestamp= ts1 ts2) ; exact equality
+#+end_src
+
+* Check if a timestamp is in a range
+
+#+begin_src lisp
+(between? ts (toki 2026 3 1) (toki 2026 3 31))
+;; Inclusive on both ends
+#+end_src
+
+* Check if two timestamps share a date/month/year
+
+#+begin_src lisp
+(same-day? ts1 ts2)    ; same calendar date
+(same-month? ts1 ts2)  ; same month and year
+(same-year? ts1 ts2)   ; same year
+#+end_src
+
+* Check for weekend
+
+#+begin_src lisp
+(weekend? ts)  ; T for Saturday or Sunday
+#+end_src
+
+* Check for leap year
+
+#+begin_src lisp
+(leap-year? 2024)       ; => T
+(leap-year? some-ts)    ; accepts timestamps too
+#+end_src
+
+* Filter a list of timestamps
+
+#+begin_src lisp
+;; Keep only weekdays:
+(remove-if #'weekend? timestamp-list)
+
+;; Keep only future dates:
+(remove-if-not #'future? timestamp-list)
+
+;; Keep only timestamps in March:
+(remove-if-not (lambda (ts) (= (month ts) 3)) timestamp-list)
+
+;; Keep only timestamps in a range:
+(remove-if-not (lambda (ts) (between? ts start end)) timestamp-list)
+#+end_src
+
+* Sort timestamps
+
+#+begin_src lisp
+;; Ascending:
+(sort (copy-list timestamps) #'timestamp<)
+
+;; Descending:
+(sort (copy-list timestamps) #'timestamp>)
+#+end_src
+
+* Find the earliest/latest
+
+#+begin_src lisp
+(apply #'earliest timestamps)
+(apply #'latest timestamps)
+#+end_src

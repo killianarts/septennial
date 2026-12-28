@@ -1,0 +1,122 @@
+#+TITLE: How to Iterate Over Time
+#+OPTIONS: toc:2 num:nil
+
+* Iterate days in a range
+
+#+begin_src lisp
+(time-loop for d from (toki 2026 3 1) to (toki 2026 3 8) by :days
+  collect (to-date d))
+; => ("2026-03-01" ... "2026-03-07") — exclusive end
+#+end_src
+
+* Include the end date
+
+#+begin_src lisp
+(time-loop for d from (toki 2026 3 1) to (toki 2026 3 8) :inclusive by :days
+  collect (to-date d))
+; => ("2026-03-01" ... "2026-03-08") — inclusive end
+#+end_src
+
+* Custom step size
+
+#+begin_src lisp
+(time-loop for d from (toki 2026 3 1) to (toki 2026 3 31) by :days 7
+  collect (to-date d))
+; => every 7th day
+#+end_src
+
+* Iterate over a span
+
+#+begin_src lisp
+(time-loop for d in (month-span (toki 2026 3)) by :days
+  count t)
+; => 31
+
+(time-loop for d in (week-span (today)) by :days
+  collect (to-date d))
+; => 7 dates (Monday through Sunday)
+#+end_src
+
+* Count or collect
+
+#+begin_src lisp
+(time-loop for d from start to end by :days count t)
+(time-loop for d from start to end by :days collect d)
+(time-loop for d from start to end by :hours sum (get-value d))
+#+end_src
+
+* Find first match
+
+#+begin_src lisp
+(time-loop for d from (toki 2026 3 1) by :days
+  when (monday? d) return d)
+; => first Monday on or after March 1
+#+end_src
+
+* Early termination
+
+#+begin_src lisp
+;; With repeat:
+(time-loop for d from (toki 2026 3 1) by :days
+  repeat 10
+  collect (to-date d))
+
+;; With until:
+(time-loop for d from (toki 2026 3 1) by :months
+  until (= (month d) 7)
+  collect (month d))
+; => (3 4 5 6)
+#+end_src
+
+* Iterate by months or years
+
+#+begin_src lisp
+(time-loop for m from (toki 2026 1) to (toki 2027 1) by :months
+  collect (to-date m))
+
+(time-loop for y from (toki 2020) to (toki 2030) by :years
+  when (leap-year? y) collect (year y))
+; => (2020 2024 2028)
+#+end_src
+
+* Iterate by hours
+
+#+begin_src lisp
+(time-loop for h from (toki 2026 3 15 :hour 9) to (toki 2026 3 15 :hour 17) by :hours
+  collect (to-time h))
+; => ("09:00:00" "10:00:00" ... "16:00:00")
+#+end_src
+
+* Unbounded iteration
+
+Must include a termination clause:
+
+#+begin_src lisp
+(time-loop for d from (toki 2026 1 1) by :days 14
+  repeat 6
+  collect (to-date d))
+; => every 2 weeks for 6 iterations
+#+end_src
+
+* Filter during iteration
+
+#+begin_src lisp
+;; Count weekdays in a month:
+(time-loop for d in (month-span (toki 2026 3)) by :days
+  when (not (weekend? d)) count t)
+
+;; Collect only Fridays:
+(time-loop for d in (month-span (toki 2026 3)) by :days
+  when (friday? d) collect (to-date d))
+#+end_src
+
+* Aggregate values
+
+#+begin_src lisp
+(time-loop for d in (month-span (toki 2026 3)) by :days
+  maximize (day-of-year d))
+
+(time-loop for d in (year-span (toki 2026)) by :months
+  collect (days-in-month-of d))
+; => (31 28 31 30 31 30 31 31 30 31 30 31)
+#+end_src

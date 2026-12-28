@@ -1,0 +1,101 @@
+#+TITLE: How to Generate Calendars
+#+OPTIONS: toc:2 num:nil
+
+* Get month data as a grid
+
+#+begin_src lisp
+(month-calendar 2026 3)
+; => ((0 0 0 0 0 0 1) (2 3 4 5 6 7 8) ...)
+;; 0 = padding, 1-31 = day numbers
+#+end_src
+
+* Get first weekday and days in month
+
+#+begin_src lisp
+(monthrange 2026 3)
+; => 6, 31  (first day position, days in month)
+#+end_src
+
+* Print a text calendar
+
+#+begin_src lisp
+(print-month 2026 3)
+(print-year 2026)
+#+end_src
+
+* Get calendar as a string
+
+#+begin_src lisp
+(format-month 2026 3)  ; => string
+(format-year 2026)     ; => string
+#+end_src
+
+* Change the first weekday
+
+#+begin_src lisp
+(let ((*first-weekday* :sunday))
+  (print-month 2026 3))
+
+;; Or per-call:
+(month-calendar 2026 3 :firstweekday :sunday)
+#+end_src
+
+* Generate HTML for one month
+
+#+begin_src lisp
+(format-month-html 2026 3)
+;; Returns <table class="month">...</table>
+#+end_src
+
+* Generate HTML for a full year
+
+#+begin_src lisp
+(format-year-html 2026)
+(format-year-html 2026 :css "<style>.month td { padding: 4px; }</style>")
+#+end_src
+
+* Get weekday names as a list
+
+#+begin_src lisp
+(weekday-names)                    ; => ("Mo" "Tu" "We" "Th" "Fr" "Sa" "Su")
+(weekday-names :style :medium)     ; => ("Mon" "Tue" … "Sun")
+(weekday-names :style :long)       ; => ("Monday" "Tuesday" … "Sunday")
+
+(let ((*first-weekday* :sunday))
+  (weekday-names :style :long))
+; => ("Sunday" "Monday" … "Saturday")
+#+end_src
+
+* Get the week header string
+
+#+begin_src lisp
+(format-week-header)  ; => "Mo Tu We Th Fr Sa Su"
+(format-week-header :firstweekday :sunday)  ; => "Su Mo Tu We Th Fr Sa"
+(format-week-header :column-width 3)  ; => "Mon Tue Wed Thu Fri Sat Sun"
+#+end_src
+
+* Iterate over days for custom rendering
+
+#+begin_src lisp
+;; (day . column) pairs:
+(iter-month-days 2026 3)
+; => ((0 . 0) (0 . 1) ... (1 . 6) (2 . 0) ...)
+
+;; Timestamps (NIL for padding):
+(iter-month-dates 2026 3)
+; => (NIL NIL ... #<TOKI 2026-03-01> ...)
+#+end_src
+
+* Check for leap year
+
+#+begin_src lisp
+(leap-year? 2024)            ; => T
+(leap-year? (toki 2024 2 1)) ; => T (also accepts timestamps)
+#+end_src
+
+* Full year data
+
+#+begin_src lisp
+(year-calendar 2026)           ; => 4 rows of 3 month-calendars
+(year-calendar 2026 :width 4)  ; => 3 rows of 4 month-calendars
+#+end_src

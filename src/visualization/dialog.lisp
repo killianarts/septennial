@@ -81,17 +81,16 @@ by festival name.  LECTIONARY gives a festival's entries from its name."
 (defun readings-dialog (entries)
   "The dialog, the readings of every seder and of the festivals among
 ENTRIES, and the script that opens it."
-  (</> (<>
-         (dialog :id "readings" :aria-labelledby "readings-title"
-           (header
-             (div (h2 :id "readings-title") (p))
-             (button :class "close" :type "button" :aria-label "Close" "×"))
-           (div :class "body"))
-         (json-data "seder-readings" (readings-json))
-         (json-data "reading-fields" (reading-fields-json))
-         (json-data "festival-readings"
-                    (festivals-json (remove :weekday entries :key #'entry-kind)))
-         (json-data "weekday-readings"
-                    (festivals-json (remove :weekday entries :key #'entry-kind :test-not #'eq)
-                                    #'weekday-festival-lectionary))
-         (inline-script *readings-script*))))
+  (</> (dialog :id "readings" :aria-labelledby "readings-title"
+         (header
+           (div (h2 :id "readings-title") (p))
+           (button :class "close" :type "button" :aria-label "Close" "×"))
+         (div :class "body"))
+       (json-data "seder-readings" (readings-json))
+       (json-data "reading-fields" (reading-fields-json))
+       (json-data "festival-readings"
+                  (festivals-json (remove :weekday entries :key #'entry-kind)))
+       (json-data "weekday-readings"
+                  (festivals-json (remove :weekday entries :key #'entry-kind :test-not #'eq)
+                                  #'weekday-festival-lectionary))
+       (inline-script *readings-script*)))

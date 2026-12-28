@@ -1,0 +1,114 @@
+#+TITLE: Reference: Format
+#+OPTIONS: toc:2 num:nil
+
+*Module:* =almighty-toki/format=
+
+All formatting functions accept an optional =:timezone= keyword to decode the
+timestamp in a specific timezone before formatting.
+
+* to-date [function]
+
+#+begin_example
+(to-date timestamp &key timezone) => string
+#+end_example
+
+Returns date in ISO format: =YYYY-MM-DD=.
+
+#+begin_src lisp
+(to-date (toki 2026 3 15))                        ; => "2026-03-15"
+(to-date (toki 2026 3 15) :timezone "Asia/Tokyo")  ; => "2026-03-15"
+#+end_src
+
+* to-time [function]
+
+#+begin_example
+(to-time timestamp &key timezone) => string
+#+end_example
+
+Returns time in 24-hour format: =HH:MM:SS=.
+
+#+begin_src lisp
+(to-time (toki 2026 3 15 :hour 14 :minute 30 :second 45)) ; => "14:30:45"
+(to-time (toki 2026 3 15))                                 ; => "00:00:00"
+#+end_src
+
+* to-datetime [function]
+
+#+begin_example
+(to-datetime timestamp &key timezone) => string
+#+end_example
+
+Returns date and time: =YYYY-MM-DD HH:MM:SS=.
+
+#+begin_src lisp
+(to-datetime (toki 2026 3 15 :hour 14 :minute 30)) ; => "2026-03-15 14:30:00"
+#+end_src
+
+* to-human [function]
+
+#+begin_example
+(to-human timestamp &key timezone) => string
+#+end_example
+
+Returns a human-readable string with abbreviated day/month and 12-hour time:
+=Ddd, Mmm D, YYYY H:MM AM/PM=.
+
+#+begin_src lisp
+(to-human (toki 2026 3 15 :hour 14 :minute 30))
+; => "Sun, Mar 15, 2026 2:30 PM"
+
+(to-human (toki 2026 3 15))
+; => "Sun, Mar 15, 2026 12:00 AM"
+
+(to-human (toki 2026 3 15 :hour 12))
+; => "Sun, Mar 15, 2026 12:00 PM"
+#+end_src
+
+* to-iso [function]
+
+#+begin_example
+(to-iso timestamp &key timezone) => string
+#+end_example
+
+Returns ISO 8601 local datetime (no timezone offset): =YYYY-MM-DDTHH:MM:SS=.
+Suitable for HTML =<input type="datetime-local">= values.
+
+#+begin_src lisp
+(to-iso (toki 2026 3 15 :hour 14 :minute 30)) ; => "2026-03-15T14:30:00"
+#+end_src
+
+* to-rfc3339 [function]
+
+#+begin_example
+(to-rfc3339 timestamp &key timezone) => string
+#+end_example
+
+Returns RFC 3339 format with timezone offset. Suitable for APIs.
+
+The output includes a timezone offset determined by =*default-timezone*= or the
+=:timezone= argument.
+
+#+begin_src lisp
+(with-timezone ("UTC")
+  (to-rfc3339 (toki 2026 3 15)))
+; => "2026-03-15T00:00:00.000000Z"
+
+(to-rfc3339 (toki 2026 3 15 :hour 14) :timezone "Asia/Tokyo")
+; => includes "+09:00" offset
+#+end_src
+
+* to-rfc1123 [function]
+
+#+begin_example
+(to-rfc1123 timestamp &key timezone) => string
+#+end_example
+
+Returns RFC 1123 format. Suitable for HTTP date headers.
+
+The offset depends on =*default-timezone*=.
+
+#+begin_src lisp
+(with-timezone ("UTC")
+  (to-rfc1123 (toki 2026 3 15 :hour 14)))
+; => "Sun, 15 Mar 2026 14:00:00 +0000"
+#+end_src

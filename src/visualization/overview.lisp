@@ -38,7 +38,7 @@
                 #:json-string
                 #:month-name)
   (:import-from #:shemittah/visualization/page
-                #:ac-page
+                #:page
                 #:colour-key
                 #:cycle-name
                 #:inline-script
@@ -144,7 +144,7 @@ with PAGER, the count of cycles in view and buttons to scroll through them."
 those in SHOWN at first.  With LINKS, link to the other pages."
   (let ((years (sort (remove-duplicates (mapcar #'cycle-start-year years)) #'<)))
     (write-html
-     (</> (ac-page :title "Septennial Torah cycles, overview"
+     (</> (page :title "Septennial Torah cycles, overview"
                    :css (concatenate 'string *timeline-css* *overview-css*)
             (header
               (h1 "Septennial Torah cycles at a glance")

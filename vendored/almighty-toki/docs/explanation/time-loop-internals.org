@@ -1,0 +1,166 @@
+#+TITLE: time-loop Internals
+#+OPTIONS: toc:2 num:nil
+
+* The Problem
+
+Common Lisp's =loop= macro handles numeric iteration well, but has no concept
+of timestamp stepping. You can't write:
+
+#+begin_src lisp
+;; This doesn't work:
+(loop for ts from (toki 2026 3 1) to (toki 2026 3 31) by :day
+      collect ts)
+#+end_src
+
+=loop= doesn't know how to increment a timestamp by a day, or how to compare
+timestamps for termination. Writing the equivalent manually requires verbose
+boilerplate:
+
+#+begin_src lisp
+(loop with start = (toki 2026 3 1)
+      with end = (toki 2026 3 31)
+      for ts = start then (almighty-toki/local-time:timestamp+ ts 1 :day)
+      while (almighty-toki/local-time:timestamp< ts end)
+      collect ts)
+#+end_src
+
+=time-loop= eliminates this boilerplate.
+
+* Macro Expansion
+
+=time-loop= is a macro that expands into a standard CL =loop= form. Here's
+what each syntax variant expands to:
+
+** From/To (exclusive)
+
+#+begin_src lisp
+;; Source:
+(time-loop for d from (toki 2026 3 1) to (toki 2026 3 5) by :days
+  collect (to-date d))
+
+;; Expands to approximately:
+(loop with #:start = (toki 2026 3 1)
+      with #:end = (toki 2026 3 5)
+      for d = #:start then (almighty-toki/local-time:timestamp+ d 1 :day)
+      while (almighty-toki/local-time:timestamp< d #:end)
+      collect (to-date d))
+#+end_src
+
+** From/To (inclusive)
+
+#+begin_src lisp
+;; Source:
+(time-loop for d from (toki 2026 3 1) to (toki 2026 3 5) :inclusive by :days
+  count t)
+
+;; Expands to approximately:
+(loop with #:start = (toki 2026 3 1)
+      with #:end = (toki 2026 3 5)
+      for d = #:start then (almighty-toki/local-time:timestamp+ d 1 :day)
+      while (almighty-toki/local-time:timestamp<= d #:end)
+      collect (to-date d))
+#+end_src
+
+The only difference is =timestamp<= instead of =timestamp<=.
+
+** In (span)
+
+#+begin_src lisp
+;; Source:
+(time-loop for d in (month-span (toki 2026 3)) by :days
+  count t)
+
+;; Expands to approximately:
+(loop with (#:start #:end) = (multiple-value-list (month-span (toki 2026 3)))
+      for d = #:start then (almighty-toki/local-time:timestamp+ d 1 :day)
+      while (almighty-toki/local-time:timestamp<= d #:end)
+      count t)
+#+end_src
+
+The =in= form is always inclusive because spans include their endpoints.
+
+** From (unbounded)
+
+#+begin_src lisp
+;; Source:
+(time-loop for d from (toki 2026 3 1) by :days
+  repeat 5
+  collect (to-date d))
+
+;; Expands to approximately:
+(loop for d = (toki 2026 3 1) then (almighty-toki/local-time:timestamp+ d 1 :day)
+      repeat 5
+      collect (to-date d))
+#+end_src
+
+No =while= clause --- termination is the caller's responsibility via =repeat=,
+=until=, =return=, etc.
+
+* How Body Clauses Pass Through
+
+Everything after the =by= clause (and optional step number) is spliced directly
+into the =loop= body. This means all standard =loop= clauses work:
+
+#+begin_src lisp
+(time-loop for d from start to end by :days
+  when (weekend? d) count t)    ; count weekends
+
+(time-loop for d from start to end by :days
+  when (monday? d) return d)    ; find first Monday
+
+(time-loop for d from start to end by :hours
+  sum (get-hourly-value d))     ; aggregate values
+#+end_src
+
+The macro doesn't interpret these clauses --- it passes them through to =loop=.
+
+* Unit Normalization
+
+=time-loop= normalizes plural unit keywords to the singular form that
+=almighty-toki/local-time:timestamp+= expects:
+
+| Input | Normalized to |
+|----------+---------------|
+| =:days= | =:day= |
+| =:hours= | =:hour= |
+| =:minutes= | =:minute= |
+| =:seconds= | =:sec= |
+| =:months= | =:month= |
+| =:years= | =:year= |
+| =:weeks= | special case |
+
+* :weeks as 7 Days
+
+=almighty-toki/local-time:timestamp+= doesn't support a =:week= unit. =time-loop= translates
+=:weeks= (or =:week=) into stepping by 7 days:
+
+#+begin_src lisp
+(time-loop for d from start to end by :weeks ...)
+;; Equivalent to:
+(time-loop for d from start to end by :days 7 ...)
+#+end_src
+
+With a custom step: =by :weeks 2= becomes =by :days 14=.
+
+* Design Trade-offs
+
+** Why a Macro, Not a Function
+
+A function-based approach would require passing the body as a lambda:
+
+#+begin_src lisp
+;; Hypothetical function-based API:
+(map-time-range #'(lambda (d) (to-date d))
+                (toki 2026 3 1) (toki 2026 3 5) :day)
+#+end_src
+
+This works for =collect=-like operations but can't express =count=, =sum=,
+=maximize=, =when ... return=, or other =loop= control flow. A macro can splice
+arbitrary =loop= clauses, giving full =loop= power with timestamp stepping.
+
+** Why loop, Not iterate
+
+=loop= is part of the Common Lisp standard. =iterate= is a popular alternative
+but is an external dependency. Since =almighty-toki= targets zero dependencies
+beyond =local-time=, =loop= is the natural choice. The expansion is
+straightforward =loop= that any CL developer can read in a macroexpansion.

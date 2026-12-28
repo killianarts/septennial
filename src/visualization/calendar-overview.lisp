@@ -47,7 +47,7 @@
                 #:weekday-name
                 #:year-label)
   (:import-from #:shemittah/visualization/page
-                #:ac-page
+                #:page
                 #:colour-key
                 #:cycle-name
                 #:inline-script
@@ -127,7 +127,7 @@ showing those in SHOWN at first.  With LINKS, link to the other pages, and
 each day to its cycle's calendar."
   (let ((years (sort (remove-duplicates (mapcar #'cycle-start-year years)) #'<)))
     (write-html
-     (</> (ac-page :title "Septennial Torah cycles, calendars"
+     (</> (page :title "Septennial Torah cycles, calendars"
                    :css (concatenate 'string *timeline-css* *overview-css*
                                      *calendar-overview-css*)
             (header
@@ -139,10 +139,10 @@ each day to its cycle's calendar."
               (when links (views :calendar-overview)))
             (overview-controls
              :min 3 :max 24
-             :extra (</> (<> (span "Group by")
-                             (span :class "seg"
-                               (button :type "button" :data-by "cycle" "Cycle")
-                               (button :type "button" :data-by "year" "Year of cycle")))))
+             :extra (</> (span "Group by")
+                         (span :class "seg"
+                           (button :type "button" :data-by "cycle" "Cycle")
+                           (button :type "button" :data-by "year" "Year of cycle"))))
             (main :id "stage" :class "cal")
             (json-data "calendar-overview-data"
                        (with-output-to-string (out)

@@ -18,7 +18,7 @@
 ;;;;   pages.lisp              every page, written to a directory
 ;;;;
 ;;;; The HTML is built with ALMIGHTY-HTML's </> and rendered with
-;;;; RENDER-TO-STRING, which escapes all text and attribute values.  The
+;;;; RENDER-TO-STREAM, which escapes all text and attribute values.  The
 ;;;; stylesheets, the scripts and the JSON the scripts read are the only
 ;;;; things passed through unescaped, with RAW!; JSON-STRING keeps the JSON
 ;;;; from closing its <script> early.

@@ -1,0 +1,87 @@
+#+TITLE: How to Format and Display
+#+OPTIONS: toc:2 num:nil
+
+* Database date format
+
+#+begin_src lisp
+(to-date (today))  ; => "2026-03-15"
+#+end_src
+
+* Time only
+
+#+begin_src lisp
+(to-time (now))  ; => "14:30:00"
+#+end_src
+
+* Date and time
+
+#+begin_src lisp
+(to-datetime (now))  ; => "2026-03-15 14:30:00"
+#+end_src
+
+* Human-readable for UI
+
+#+begin_src lisp
+(to-human (now))  ; => "Sun, Mar 15, 2026 2:30 PM"
+#+end_src
+
+* ISO 8601 for HTML datetime-local inputs
+
+#+begin_src lisp
+(to-iso (now))  ; => "2026-03-15T14:30:00"
+#+end_src
+
+* RFC 3339 for APIs
+
+#+begin_src lisp
+(to-rfc3339 (now))  ; => "2026-03-15T14:30:00Z"
+#+end_src
+
+* RFC 1123 for HTTP headers
+
+#+begin_src lisp
+(to-rfc1123 (now))  ; => "Sun, 15 Mar 2026 14:30:00 +0000"
+#+end_src
+
+* Format with a specific timezone
+
+All =to-*= functions accept =:timezone=:
+
+#+begin_src lisp
+(to-human (now) :timezone "Asia/Tokyo")
+(to-rfc3339 (now) :timezone "America/New_York")
+#+end_src
+
+* Human-readable difference from now
+
+#+begin_src lisp
+(diff-for-humans (subtract (today) :days 3))  ; => "3 days ago"
+(diff-for-humans (add (today) :hours 5))       ; => "in 5 hours"
+#+end_src
+
+* Human-readable difference between two timestamps
+
+#+begin_src lisp
+(diff-for-humans ts1 :other ts2)
+;; If ts1 before ts2: "N units before"
+;; If ts1 after ts2: "N units after"
+
+(diff-for-humans ts1 :other ts2 :absolute t)
+;; Just "N units" (no direction)
+#+end_src
+
+* Human-readable duration
+
+#+begin_src lisp
+(in-words (duration :days 5 :hours 3))  ; => "5 days 3 hours"
+(in-words (toki- ts1 ts2))              ; => duration in words
+#+end_src
+
+* Custom formats with local-time
+
+Use =format-timestring= directly for full control:
+
+#+begin_src lisp
+(format-timestring nil (now) :format +iso-8601-format+)
+(format-timestring nil (now) :format '(:year "-" (:month 2) "-" (:day 2)))
+#+end_src

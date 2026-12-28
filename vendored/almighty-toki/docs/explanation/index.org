@@ -1,0 +1,21 @@
+#+TITLE: Explanation
+#+OPTIONS: toc:nil num:nil
+
+Understanding-oriented discussions of the "why" behind =almighty-toki='s
+design. These pages don't teach you how to use the library --- they help you
+understand why it works the way it does.
+
+- [[file:design-philosophy.org][Design Philosophy]] --- Why the library exists, core principles, Pendulum
+  inspiration, and what we chose not to build.
+
+- [[file:toki-and-local-time.org][toki and local-time]] --- The subclass decision, =ensure-toki=, re-exporting
+  strategy, and when to use =local-time= directly.
+
+- [[file:duration-model.org][Duration Model]] --- Why a struct not seconds, no normalization, approximation
+  constants, and component-wise arithmetic.
+
+- [[file:day-of-week-conventions.org][Day-of-Week Conventions]] --- local-time vs ISO vs =*first-weekday*=, and where
+  each applies.
+
+- [[file:time-loop-internals.org][time-loop Internals]] --- Macro expansion, body clause pass-through, unit
+  normalization, and design trade-offs.

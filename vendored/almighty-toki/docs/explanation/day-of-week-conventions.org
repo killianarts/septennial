@@ -1,0 +1,95 @@
+#+TITLE: Day-of-Week Conventions
+#+OPTIONS: toc:2 num:nil
+
+* Three Systems
+
+=almighty-toki= involves three day-of-week numbering systems. Understanding
+which applies where prevents subtle bugs.
+
+** almighty-toki/local-time: 0 = Sunday
+
+=almighty-toki/local-time:timestamp-day-of-week= returns:
+
+| 0 | Sunday |
+| 1 | Monday |
+| 2 | Tuesday |
+| 3 | Wednesday |
+| 4 | Thursday |
+| 5 | Friday |
+| 6 | Saturday |
+
+This matches the C =tm_wday= convention. All =local-time= functions use this
+system.
+
+** ISO 8601: 1 = Monday
+
+The ISO 8601 standard numbers weekdays 1 (Monday) through 7 (Sunday).
+=almighty-toki= uses a zero-based variant internally: 0 = Monday through 6 =
+Sunday.
+
+The =boundaries= module (=start-of :week=, =end-of :week=, =next-weekday=,
+=previous-weekday=) uses ISO Monday-start weeks. This is hardcoded and not
+affected by =*first-weekday*=.
+
+** Calendar module: 0 = *first-weekday*
+
+The =calendar= module uses relative day numbering where 0 corresponds to
+whatever =*first-weekday*= is set to. This is an internal detail used by
+=monthrange=, =month-calendar=, =year-calendar=, =iter-month-days=, and
+=iter-month-dates= for grid layout.
+
+For general-purpose day-of-week queries, use =day-of-week= from the properties
+module, which always returns ISO convention (0=Monday, 6=Sunday):
+
+#+begin_src lisp
+(day-of-week (toki 2026 3 15)) ; => 6 (Sunday)
+(day-of-week (toki 2026 3 16)) ; => 0 (Monday)
+(day-name (toki 2026 3 15))    ; => "Sunday"
+#+end_src
+
+* Where Each Applies
+
+| Function / Context | System | First day |
+|---------------------------+----------------+-------------|
+| =timestamp-day-of-week= | local-time | Sunday (0) |
+| =day-of-week= (properties) | ISO | Monday (0) |
+| =monday?= ... =sunday?= | local-time | (predicates) |
+| =start-of :week= | ISO | Monday |
+| =end-of :week= | ISO | Sunday |
+| =next-weekday= | keyword args | n/a |
+| =previous-weekday= | keyword args | n/a |
+| =weekend?= | local-time | Sat/Sun |
+| =month-calendar= | =*first-weekday*= | configurable |
+
+* *first-weekday* Scope
+
+=*first-weekday*= is a special variable that only affects the =calendar= module.
+It does not change how =start-of :week= or =end-of :week= work (those always
+use ISO Monday-start weeks). It does not change =weekend?= (that always checks
+for Saturday and Sunday).
+
+To change the first weekday for calendar rendering:
+
+#+begin_src lisp
+(let ((*first-weekday* :sunday))
+  (print-month 2026 3))
+#+end_src
+
+Or pass =:firstweekday= to individual calendar functions:
+
+#+begin_src lisp
+(month-calendar 2026 3 :firstweekday :sunday)
+#+end_src
+
+* Practical Advice
+
+- Use keyword arguments (=:monday=, =:friday=, etc.) with =next-weekday=,
+  =previous-weekday=, and =nth-weekday=. Keywords are unambiguous.
+- Use predicates (=monday?=, =weekend?=) to check specific days. They don't
+  involve numbering.
+- Use =day-of-week= for ISO day-of-week values (0=Monday, 6=Sunday).
+- Use =day-name= to get the day name as a string.
+- Only deal with =timestamp-day-of-week= when you need the raw local-time
+  convention (0=Sunday).
+- Remember: =start-of :week= always starts on Monday (ISO), regardless of
+  =*first-weekday*=.

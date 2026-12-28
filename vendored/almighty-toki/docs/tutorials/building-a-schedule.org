@@ -1,0 +1,157 @@
+#+TITLE: Building a Schedule
+#+OPTIONS: toc:2 num:nil
+
+This tutorial builds a week of 30-minute appointment slots, excluding lunch
+hours and weekends. You'll learn =time-loop=, =week-span=, =weekend?=,
+=between?=, and formatting.
+
+* The Goal
+
+Generate a list of available 30-minute appointment slots for a given week:
+- Weekdays only (no Saturday/Sunday)
+- Morning: 9:00 AM -- 12:00 PM
+- Afternoon: 1:00 PM -- 5:00 PM
+- 30-minute slots
+
+* Setup
+
+#+begin_src lisp
+(ql:quickload :almighty-toki)
+(use-package :at)
+#+end_src
+
+* Step 1: Iterate Over Days in a Week
+
+=week-span= returns the start (Monday) and end (Sunday) of the week containing
+a timestamp. =time-loop= with =in= iterates over spans:
+
+#+begin_src lisp
+(time-loop for day in (week-span (toki 2026 3 16)) by :days
+  collect (to-date day))
+; => ("2026-03-16" "2026-03-17" "2026-03-18" "2026-03-19"
+;     "2026-03-20" "2026-03-21" "2026-03-22")
+#+end_src
+
+* Step 2: Skip Weekends
+
+Add a =when= clause to filter out weekends:
+
+#+begin_src lisp
+(time-loop for day in (week-span (toki 2026 3 16)) by :days
+  when (not (weekend? day))
+  collect (to-date day))
+; => ("2026-03-16" "2026-03-17" "2026-03-18" "2026-03-19" "2026-03-20")
+#+end_src
+
+* Step 3: Generate Time Slots for One Day
+
+For a single day, iterate by 30-minute intervals across the working hours. We
+can use nested =time-loop= calls, but first let's build slots for one day:
+
+#+begin_src lisp
+(defun day-slots (day)
+  "Return 30-minute appointment slots for DAY, excluding lunch (12-1 PM)."
+  (let ((morning-start (set-timestamp day :hour 9))
+        (morning-end   (set-timestamp day :hour 12))
+        (afternoon-start (set-timestamp day :hour 13))
+        (afternoon-end   (set-timestamp day :hour 17)))
+    (append
+     ;; Morning slots: 9:00, 9:30, 10:00, ..., 11:30
+     (time-loop for slot from morning-start to morning-end by :minutes 30
+       collect slot)
+     ;; Afternoon slots: 1:00, 1:30, 2:00, ..., 4:30
+     (time-loop for slot from afternoon-start to afternoon-end by :minutes 30
+       collect slot))))
+#+end_src
+
+Test it:
+
+#+begin_src lisp
+(mapcar #'to-time (day-slots (toki 2026 3 16)))
+; => ("09:00:00" "09:30:00" "10:00:00" "10:30:00" "11:00:00" "11:30:00"
+;     "13:00:00" "13:30:00" "14:00:00" "14:30:00" "15:00:00" "15:30:00"
+;     "16:00:00" "16:30:00")
+#+end_src
+
+14 slots per day (6 morning + 8 afternoon).
+
+* Step 4: Combine --- Week of Slots
+
+#+begin_src lisp
+(defun week-slots (reference-date)
+  "Return all appointment slots for the week containing REFERENCE-DATE."
+  (time-loop for day in (week-span reference-date) by :days
+    when (not (weekend? day))
+    append (day-slots day)))
+#+end_src
+
+#+begin_src lisp
+(length (week-slots (toki 2026 3 16))) ; => 70 (14 slots x 5 days)
+#+end_src
+
+* Step 5: Format for Display
+
+#+begin_src lisp
+(defun format-slot (slot)
+  "Format a slot as 'Mon Mar 16 - 9:00 AM'."
+  (to-human slot))
+
+(dolist (slot (subseq (week-slots (toki 2026 3 16)) 0 5))
+  (format t "~A~%" (format-slot slot)))
+;; Mon, Mar 16, 2026 9:00 AM
+;; Mon, Mar 16, 2026 9:30 AM
+;; Mon, Mar 16, 2026 10:00 AM
+;; Mon, Mar 16, 2026 10:30 AM
+;; Mon, Mar 16, 2026 11:00 AM
+#+end_src
+
+* Step 6: Count Available Slots
+
+Use =count= in =time-loop=:
+
+#+begin_src lisp
+(time-loop for day in (week-span (toki 2026 3 16)) by :days
+  when (not (weekend? day))
+  sum (length (day-slots day)))
+; => 70
+#+end_src
+
+* Full Code
+
+#+begin_src lisp
+(ql:quickload :almighty-toki)
+(use-package :at)
+
+(defun day-slots (day)
+  "Return 30-minute appointment slots for DAY, excluding lunch (12-1 PM)."
+  (let ((morning-start (set-timestamp day :hour 9))
+        (morning-end   (set-timestamp day :hour 12))
+        (afternoon-start (set-timestamp day :hour 13))
+        (afternoon-end   (set-timestamp day :hour 17)))
+    (append
+     (time-loop for slot from morning-start to morning-end by :minutes 30
+       collect slot)
+     (time-loop for slot from afternoon-start to afternoon-end by :minutes 30
+       collect slot))))
+
+(defun week-slots (reference-date)
+  "Return all appointment slots for the week containing REFERENCE-DATE."
+  (time-loop for day in (week-span reference-date) by :days
+    when (not (weekend? day))
+    append (day-slots day)))
+
+;; Usage:
+(dolist (slot (week-slots (toki 2026 3 16)))
+  (format t "~A~%" (to-human slot)))
+#+end_src
+
+* What We Learned
+
+- =week-span= returns Monday--Sunday of a week as two values.
+- =time-loop for ... in ... by= iterates over a span.
+- =when (not (weekend? ...))= filters out Saturday/Sunday.
+- =time-loop= supports =collect=, =append=, =count=, =sum=, and all other
+  =loop= clauses.
+- =set-timestamp= replaces specific fields to build day boundaries.
+- Nesting =time-loop= calls (or combining with helper functions) handles
+  multi-level iteration.

@@ -98,9 +98,9 @@ plist: its sedarim or festivals, and its date."
   "ENTRY as a timeline item: its date, and a card of its readings."
   (let ((hebrew (timeline-entry-hebrew-date entry))
         (weekday (weekday-name entry)))
-    (</> (li (list* :class (format nil "entry ~(~a~)" (entry-kind entry))
-                    :id (format nil "d~d" (timeline-entry-absolute entry))
-                    (entry-data entry))
+    (</> (li :class (format nil "entry ~(~a~)" (entry-kind entry))
+             :id (format nil "d~d" (timeline-entry-absolute entry))
+             :@ (entry-data entry)
            (div :class "when"
              (span :class "hd"
                (when weekday (</> (small (subseq weekday 0 3))))
@@ -177,8 +177,8 @@ cycle's.  With LINKS, links to the other pages and a menu of CYCLES."
                        (format nil "Round ~d begins: seder 1 on ~a" (1+ round) (hebrew-label hebrew))))
                 items))
         (push (entry-card entry) items)))
-    (</> (<> (year-bar cycle)
-             (main (ol :class "timeline" (nreverse items)))))))
+    (</> (year-bar cycle)
+         (main (ol :class "timeline" (nreverse items))))))
 
 ;;; The two rounds side by side.
 
@@ -193,28 +193,27 @@ cycle's.  With LINKS, links to the other pages and a menu of CYCLES."
 
 (defun rounds-timeline (entries)
   (let ((months (1+ (reduce #'max entries :key #'round-month))))
-    (</> (<>
-           (main :class "rounds"
-             (svg :id "links" :aria-hidden "true")
-             (div :class "rounds-head"
-               (loop for round from 1 to 2
-                     collect (</> (div (format nil "Round ~d" round)
-                                       (small (round-span entries round))))))
-             (loop for k below months
-                   collect
-                   (</> (section :class "mrow"
-                          (div :class "label" (format nil "Month ~d of the round" (1+ k)))
-                          (loop for round from 1 to 2
-                                for cell = (remove-if-not
-                                            (lambda (entry)
-                                              (and (= round (timeline-entry-round entry))
-                                                   (= k (round-month entry))))
-                                            entries)
-                                collect (</> (div :class (format nil "cell r~d" round)
-                                               (when cell
-                                                 (</> (<> (h3 (span :class "which"
-                                                                (format nil "Round ~d · " round))
-                                                              (month-label cell))
-                                                          (ol :class "timeline"
-                                                            (mapcar #'entry-card cell))))))))))))
-           (inline-script *links-script*)))))
+    (</> (main :class "rounds"
+           (svg :id "links" :aria-hidden "true")
+           (div :class "rounds-head"
+             (loop for round from 1 to 2
+                   collect (</> (div (format nil "Round ~d" round)
+                                     (small (round-span entries round))))))
+           (loop for k below months
+                 collect
+                 (</> (section :class "mrow"
+                        (div :class "label" (format nil "Month ~d of the round" (1+ k)))
+                        (loop for round from 1 to 2
+                              for cell = (remove-if-not
+                                          (lambda (entry)
+                                            (and (= round (timeline-entry-round entry))
+                                                 (= k (round-month entry))))
+                                          entries)
+                              collect (</> (div :class (format nil "cell r~d" round)
+                                             (when cell
+                                               (</> (h3 (span :class "which"
+                                                          (format nil "Round ~d · " round))
+                                                        (month-label cell))
+                                                    (ol :class "timeline"
+                                                      (mapcar #'entry-card cell)))))))))))
+         (inline-script *links-script*))))

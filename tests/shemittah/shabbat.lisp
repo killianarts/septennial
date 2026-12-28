@@ -75,13 +75,10 @@
                  :name "New York"))
 
 (defun local-hm (timestamp)
-  (multiple-value-bind (nsec ss mm hh)
-      (at:decode-timestamp
-       timestamp
-       :timezone (calendar/solar::canonicalize-timezone
-                  (location-timezone *nyc*)))
-    (declare (ignore nsec ss))
-    (list hh mm)))
+  (multiple-value-bind (ts tz)
+      (at:in-timezone timestamp (or (location-timezone *nyc*) "UTC"))
+    (list (at:hour ts :timezone tz)
+          (at:minute ts :timezone tz))))
 
 ;;; Which day it picks.
 
@@ -111,20 +108,20 @@
 (test candles-are-erev-candle-lighting
   "SHABBAT-CANDLES is CANDLE-LIGHTING-AT on the Friday."
   (let ((s (shabbat '(7 8 5787) :location *nyc*)))
-    (is (at:timestamp= (shabbat-candles s)
-                       (candle-lighting-at (shabbat-erev-date s) *nyc*)))))
+    (is (at:toki= (shabbat-candles s)
+                  (candle-lighting-at (shabbat-erev-date s) *nyc*)))))
 
 (test havdalah-is-saturday-nightfall
   "On an ordinary Shabbat -- a run of one rest day -- SHABBAT-HAVDALAH is
 HAVDALAH-AT on the Saturday itself."
   (let ((s (shabbat '(7 8 5787) :location *nyc*)))
     (is (equal (shabbat-gregorian-date s) (shabbat-havdalah-date s)))
-    (is (at:timestamp= (shabbat-havdalah s)
-                       (havdalah-at (shabbat-gregorian-date s) *nyc*)))))
+    (is (at:toki= (shabbat-havdalah s)
+                  (havdalah-at (shabbat-gregorian-date s) *nyc*)))))
 
 (test candles-precede-havdalah
   (let ((s (shabbat '(7 8 5787) :location *nyc*)))
-    (is (at:timestamp< (shabbat-candles s) (shabbat-havdalah s)))))
+    (is (at:toki< (shabbat-candles s) (shabbat-havdalah s)))))
 
 (test reading-matches-the-shemittah-table
   (let ((s (shabbat '(7 6 5783))))
@@ -158,10 +155,12 @@ HAVDALAH-AT on the Saturday itself."
   (let ((default (shabbat '(7 8 5787) :location *nyc*))
         (jerusalem-custom (shabbat '(7 8 5787) :location *nyc* :candle-minutes 40))
         (tam (shabbat '(7 8 5787) :location *nyc* :havdalah-opinion :rabbeinu-tam)))
-    (is (= 22 (round (at:timestamp-difference (shabbat-candles default)
-                                              (shabbat-candles jerusalem-custom))
+    (is (= 22 (round (at:total-seconds
+                      (at:toki- (shabbat-candles default)
+                                (shabbat-candles jerusalem-custom)
+                                :absolute nil))
                      60)))
-    (is (at:timestamp< (shabbat-havdalah default) (shabbat-havdalah tam)))))
+    (is (at:toki< (shabbat-havdalah default) (shabbat-havdalah tam)))))
 
 ;;; Degrading gracefully.
 
@@ -202,8 +201,8 @@ HAVDALAH-AT on the Saturday itself."
   (let ((s (shabbat '(7 1 5787) :location *nyc*)))
     (is (equal '(9 12 2026) (shabbat-gregorian-date s)))
     (is (equal '(9 13 2026) (shabbat-havdalah-date s)))
-    (is (at:timestamp= (shabbat-havdalah s)
-                       (havdalah-at '(9 13 2026) *nyc*)))))
+    (is (at:toki= (shabbat-havdalah s)
+                  (havdalah-at '(9 13 2026) *nyc*)))))
 
 ;;; OBSERVANCE.
 

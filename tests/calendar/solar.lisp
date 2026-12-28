@@ -36,10 +36,9 @@
 
 (defun local-hm (timestamp timezone)
   "Civil (hour minute) of TIMESTAMP in TIMEZONE."
-  (multiple-value-bind (nsec ss mm hh)
-      (at:decode-timestamp timestamp :timezone (calendar/solar::canonicalize-timezone timezone))
-    (declare (ignore nsec ss))
-    (list hh mm)))
+  (multiple-value-bind (ts tz) (at:in-timezone timestamp (or timezone "UTC"))
+    (list (at:hour ts :timezone tz)
+          (at:minute ts :timezone tz))))
 
 (defun minutes-apart (hm-a hm-b)
   (abs (- (+ (* (first hm-a) 60) (second hm-a))
@@ -47,7 +46,7 @@
 
 (defun minutes-after (later earlier)
   "Whole minutes from EARLIER to LATER."
-  (round (at:timestamp-difference later earlier) 60))
+  (round (at:total-seconds (at:toki- later earlier :absolute nil)) 60))
 
 ;;; New York City.
 
@@ -146,15 +145,15 @@
     (let ((geonim (tzeit :geonim))
           (standard (tzeit :standard))
           (tam (tzeit :rabbeinu-tam)))
-      (is (at:timestamp< geonim standard))
-      (is (at:timestamp< standard tam)))))
+      (is (at:toki< geonim standard))
+      (is (at:toki< standard tam)))))
 
 (test havdalah-standard-is-eight-and-a-half-degrees
   "A degree opinion is exactly sunset at that depression."
-  (is (at:timestamp= (havdalah '(9 19 2026) *nyc-lat* *nyc-lon*
-                               :timezone *nyc-tz* :opinion :standard)
-                     (sunset '(9 19 2026) *nyc-lat* *nyc-lon*
-                             :timezone *nyc-tz* :depression -8.5d0))))
+  (is (at:toki= (havdalah '(9 19 2026) *nyc-lat* *nyc-lon*
+                          :timezone *nyc-tz* :opinion :standard)
+                (sunset '(9 19 2026) *nyc-lat* *nyc-lon*
+                        :timezone *nyc-tz* :depression -8.5d0))))
 
 (test havdalah-fixed-minutes-count-from-sunset
   "A minute opinion is a flat offset from sunset at *SUNSET-DEPRESSION*."
@@ -200,9 +199,9 @@ longest at the solstice; a minute opinion does not move."
                            :timezone *nyc-tz* :opinion :no-such-opinion)))
 
 (test havdalah-defaults-to-standard
-  (is (at:timestamp= (havdalah '(9 19 2026) *nyc-lat* *nyc-lon* :timezone *nyc-tz*)
-                     (havdalah '(9 19 2026) *nyc-lat* *nyc-lon*
-                               :timezone *nyc-tz* :opinion :standard))))
+  (is (at:toki= (havdalah '(9 19 2026) *nyc-lat* *nyc-lon* :timezone *nyc-tz*)
+                (havdalah '(9 19 2026) *nyc-lat* *nyc-lon*
+                          :timezone *nyc-tz* :opinion :standard))))
 
 (test havdalah-at-wrapper
   (let ((nyc (make-location :latitude *nyc-lat*

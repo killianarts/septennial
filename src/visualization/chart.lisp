@@ -45,7 +45,7 @@
   (:import-from #:shemittah/visualization/static
                 #:*chart-css*)
   (:import-from #:shemittah/visualization/page
-                #:ac-page
+                #:page
                 #:cycle-name
                 #:write-html)
   (:export #:format-chart-html
@@ -228,7 +228,7 @@ naming the Shabbat.  A reading the seder table already holds is left out."
          (spans-2 (date-spans rows 3))
          (start (chart-start-year chart)))
     (write-html
-     (</> (ac-page :title (format nil "Table of 175 Torah Sedarim, ~a" (cycle-name start))
+     (</> (page :title (format nil "Table of 175 Torah Sedarim, ~a" (cycle-name start))
                    :css *chart-css*
             (h1 "Bet Din Bet El Table of 175 Torah Sedarim")
             (p :class "note"

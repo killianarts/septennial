@@ -1,0 +1,104 @@
+#+TITLE: Duration Model
+#+OPTIONS: toc:2 num:nil
+
+* Why a Struct, Not Seconds
+
+A duration of "1 month" is not a fixed number of seconds. January has 31 days;
+February has 28 or 29. Converting to seconds at creation time would lose this
+distinction. =almighty-toki='s =duration= struct preserves each component
+independently:
+
+#+begin_src lisp
+(duration :months 1 :days 5)
+;; Stored as: months=1, days=5 (not converted to seconds)
+#+end_src
+
+When a duration is applied to a timestamp via =toki+=, the components are
+applied in order (years, months, weeks, days, hours, minutes, seconds,
+nanoseconds), allowing the calendar to resolve each step correctly.
+
+* No Automatic Normalization
+
+=almighty-toki= does not normalize durations. A duration of 90 minutes stays as
+90 minutes --- it is not automatically converted to 1 hour and 30 minutes. This
+is deliberate:
+
+- Normalization involving months and years is inherently ambiguous (how many
+  days is "1 month and 30 days"?).
+- Users constructing a duration with =:minutes 90= likely mean 90 minutes, not
+  1.5 hours.
+- =in-words= displays each non-zero component as-is.
+
+If you want a normalized representation, use the =in-*= conversion functions to
+convert to a single unit:
+
+#+begin_src lisp
+(in-hours (duration :minutes 90))   ; => 1 (truncated)
+(in-minutes (duration :minutes 90)) ; => 90
+#+end_src
+
+* Approximation Constants
+
+Converting durations with month or year components to a flat unit (days, hours,
+seconds) requires approximation. =almighty-toki= uses:
+
+| Constant | Value | Rationale |
+|----------+-----------------+--------------------------------|
+| 1 year | 365.25 days | Accounts for leap years |
+| 1 month | 30.436875 days | 365.25 / 12 |
+
+These constants are used by =total-seconds=, =in-days=, =in-hours=, etc. when
+the duration contains year or month components. The result is approximate ---
+=total-seconds= returns a =double-float= in this case to signal the
+approximation.
+
+When the duration contains only weeks, days, hours, minutes, seconds, and
+nanoseconds, conversions are exact and return integers.
+
+* toki- Decomposition
+
+When computing the difference between two timestamps, =toki-= returns a
+duration with days, hours, minutes, and seconds --- never months or years. This
+avoids the ambiguity of calendar-aware decomposition:
+
+#+begin_src lisp
+(let ((d (toki- (toki 2026 6 15) (toki 2026 3 15))))
+  (values (duration-days d)    ; => 92
+          (duration-hours d)   ; => 0
+          (duration-minutes d) ; => 0
+          (duration-seconds d))) ; => 0
+#+end_src
+
+If you want a calendar-aware description, use =diff-for-humans= instead, which
+picks the most appropriate unit (months, weeks, days, etc.) for display.
+
+* toki+ Application Order
+
+When adding a duration to a timestamp via =toki+=, components are applied in
+this order:
+
+1. Years
+2. Months
+3. Weeks
+4. Days
+5. Hours
+6. Minutes
+7. Seconds
+8. Nanoseconds
+
+This order matters because month arithmetic can change the day (e.g., Jan 31 +
+1 month = Feb 28), and subsequent day/hour adjustments build on that result.
+
+* Component-wise Arithmetic
+
+=duration+= and =duration-= operate component-wise. They do not normalize:
+
+#+begin_src lisp
+(let ((d (duration+ (duration :days 5 :hours 3)
+                    (duration :days 2 :hours 8))))
+  (values (duration-days d)  ; => 7
+          (duration-hours d))) ; => 11
+#+end_src
+
+This is consistent with the no-normalization principle. If you add two durations
+with 15 hours each, you get 30 hours, not 1 day and 6 hours.
