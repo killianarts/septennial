@@ -1,0 +1,8 @@
+.DS_Store
+*.log
+tmp/
+
+*.fasl
+
+# The library, and through it the third-party sources: `make deps` puts it here.
+vendored/

@@ -1,0 +1,16 @@
+.DS_Store
+.idea
+*.log
+tmp/
+
+*.fasl
+
+# Third-party sources: `make deps` fetches them.
+vendored/
+*.dylib
+build/
+.mcp.json
+
+# Benchmark records: make bench-* writes them here; only the README is kept.
+results/*
+!results/README.org

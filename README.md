@@ -9,8 +9,13 @@ Common Lisp code for the Hebrew calendar and the Torah readings that follow it:
 - **The Bet Din Bet El septennial Torah cycle**: 175 sedarim read twice
   every seven years, laid onto any cycle by the author's rules.
 - **HTML pages** of the cycle: charts, timelines, calendars and overviews.
-
-The macOS app built on these systems is a separate project, `shemittah`.
+- **Desktop window** (`shemittah-app`): a native readings and calendar window
+  built with [almighty-bolt](https://github.com/killianarts/almighty-bolt) and
+  [almighty-bolt-almighty](https://github.com/killianarts/almighty-bolt-almighty)
+  (SBCL 2.6+ on macOS, Windows 11, and Linux under Wayland). It finds the
+  readings for any Hebrew or Gregorian date, converts between the two as you
+  type, shows a month at a time, and gives candle lighting and havdalah times
+  for a chosen city.
 
 ## Systems
 
@@ -18,7 +23,8 @@ The macOS app built on these systems is a separate project, `shemittah`.
 |---------------------------|------------------------------|------------------------------------------------------------|
 | `calendar`                | `almighty-toki`              | Calendar conversions, holidays, solar times, rest days     |
 | `shemittah`               | `calendar`, `almighty-toki`  | The sedarim, festival lectionary, charts, Shabbat summaries |
-| `shemittah/visualization` | `shemittah`, `almighty-html` | The HTML pages                                             |
+| `shemittah/visualization` | `shemittah`, `almighty-html`                                                                           | The HTML pages                                             |
+| `shemittah-app`           | `calendar`, `shemittah`, `shemittah/visualization`, `almighty-bolt`, `almighty-bolt-almighty`, `almighty-toki` | The desktop readings and calendar window (SBCL 2.6+)       |
 
 Each source file is its own package, such as `calendar/hebrew`. The
 `calendar`, `shemittah` and `shemittah/visualization` packages re-export
@@ -91,6 +97,26 @@ start `sbcl` and give it a year in that cycle:
 
 `scripts/registry.lisp` points ASDF at the project and `vendored/`, and
 nowhere else. Load it instead of using `vend repl`.
+
+**6. Open the desktop app (optional, SBCL 2.6+).**
+
+```sh
+sbcl --load scripts/readings-app.lisp
+```
+
+The first run takes longer because it compiles everything. Closing the
+window ends the process. The city you choose is saved in
+`~/.config/shemittah-app/location.sexp`; until you choose one, the app
+uses the first city it knows in your computer's time zone.
+
+To work on the app from a REPL that can open windows (Sly or SLIME on
+SBCL, or any SBCL REPL on Windows), start it in the project root:
+
+```lisp
+(load "scripts/registry.lisp")
+(asdf:load-system "shemittah-app")
+(shemittah-app:open-readings)
+```
 
 ### Windows
 
@@ -192,6 +218,7 @@ Other entry points:
 |-------------------------------------------------------------|-------------------------------------------------------------|
 | `sbcl --non-interactive --load scripts/test.lisp`           | Runs the tests                                              |
 | `sbcl --non-interactive --load scripts/write-pages.lisp`    | Regenerates `doc/shemittah/charts/` and `timelines/`        |
+| `sbcl --load scripts/readings-app.lisp`                     | Opens the desktop readings and calendar window              |
 | `python3 scripts/import-shemittah.py`                       | Regenerates `src/shemittah/*-data.lisp` from `data/`        |
 | `python3 scripts/diff-charts.py OLD.html NEW.html OUT.html` | Marks the changes between two charts                        |
 | `python3 scripts/facade.py PACKAGE:FILE ...`                | Prints a facade package's import and re-export clauses      |
@@ -202,9 +229,13 @@ commit `2002cfe`, so the importer won't run until it is restored.
 ## Layout
 
 ```
+calendar.asd
+shemittah.asd
+shemittah-app.asd
 src/calendar/        conversions, holidays, solar times, rest days
 src/shemittah/       the cycle; *-data.lisp files are generated
 src/visualization/   the HTML pages and their assets/
+src/app/             the desktop readings and calendar window
 tests/               FiveAM suites
 data/                copies of the author's charts
 doc/shemittah/       generated charts and timelines

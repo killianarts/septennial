@@ -6,6 +6,14 @@
 
 (require :asdf)
 
+;;; The packages use UIOP:DEFINE-PACKAGE's :LOCAL-NICKNAMES, which the ASDF
+;;; bundled with Homebrew's SBCL (3.3.1) does not know.  ~/.sbclrc loads a
+;;; newer one; do the same here when started without it.
+(let ((newer (merge-pathnames "common-lisp/asdf.lisp" (user-homedir-pathname))))
+  (when (and (not (uiop:version<= "3.3.4" (asdf:asdf-version))) (probe-file newer))
+    (handler-bind ((warning #'muffle-warning))
+      (load newer))))
+
 (asdf:initialize-source-registry
  `(:source-registry
    (:directory ,(uiop:getcwd))

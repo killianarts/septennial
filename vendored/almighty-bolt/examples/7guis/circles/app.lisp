@@ -1,0 +1,68 @@
+(defpackage #:almighty-bolt-7guis/circles/app
+  (:use #:cl)
+  (:local-nicknames (#:registry #:almighty-bolt-7guis/common/registry)
+                    (#:paint #:almighty-bolt-7guis/circles/paint)
+                    (#:model #:almighty-bolt-7guis/circles/model)
+                    (#:bolt #:almighty-bolt))
+  (:export #:make-circles))
+
+(in-package #:almighty-bolt-7guis/circles/app)
+
+;;; The circle drawer, immediate: the drawing, the circle under the pointer, the circle being
+;;; adjusted and its diameter so far are variables. The canvas is given a function that draws
+;;; from them and returns the events that happened on it; the dialog is described only while a
+;;; circle is being adjusted.
+
+(defun make-circles ()
+  (bolt:session-let ((drawing (model:make-drawing))
+                   (hot nil)
+                   (adjusting nil)
+                   (preview 40))
+    (labels ((close-dialog ()
+               (when adjusting
+                 (setf drawing (model:drawing-resize drawing adjusting preview)
+                       adjusting nil)))
+             (hover (x y)
+               (let ((circle (model:drawing-circle-at drawing x y)))
+                 (setf hot (and circle (model:circle-id circle)))))
+             (press (x y button)
+               (let ((circle (model:drawing-circle-at drawing x y)))
+                 (cond ((and (eql button 0) (null circle))
+                        (setf drawing (model:drawing-add drawing x y))
+                        (hover x y))
+                       ((and (eql button 1) circle)
+                        (setf preview (model:circle-diameter circle)
+                              adjusting (model:circle-id circle))))))
+             (draw (list context width height)
+               (declare (ignore context))
+               (paint:paint-circles list 0f0 0f0 width height drawing hot adjusting preview)))
+      (lambda ()
+        (bolt:stack ()
+          (bolt:padding (:all 16)
+            (bolt:column (:gap 12)
+              (bolt:row (:gap 10)
+                (when (bolt:button "Undo" :id :undo :enabled (model:drawing-can-undo-p drawing))
+                  (setf drawing (model:drawing-undo drawing)))
+                (when (bolt:button "Redo" :id :redo :enabled (model:drawing-can-redo-p drawing))
+                  (setf drawing (model:drawing-redo drawing))))
+              (dolist (event (bolt:canvas 388 260 #'draw :id :canvas))
+                (case (first event)
+                  (:press (press (second event) (third event) (fourth event)))
+                  ((:move :drag) (hover (second event) (third event)))
+                  (:exit (setf hot nil))))))
+          (when adjusting
+            (bolt:stack ()
+              (when (bolt:scrim :id :scrim)
+                (close-dialog))
+              (bolt:center ()
+                (bolt:panel (:all 18 :id :dialog)
+                  (bolt:column (:gap 14)
+                    (bolt:label "Adjust diameter" :id :dialog-title)
+                    (multiple-value-bind (new changed)
+                        (bolt:slider preview 5 200 :id :diameter :width 220)
+                      (when changed
+                        (setf preview new)))
+                    (when (bolt:button "Done" :id :done)
+                      (close-dialog))))))))))))
+
+(registry:register-app :circles 'make-circles :width 420 :height 340)

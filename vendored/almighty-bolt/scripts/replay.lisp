@@ -1,0 +1,73 @@
+(asdf:load-system "almighty-bolt-7guis")
+
+(defpackage #:almighty-bolt-scripts/replay
+  (:use #:cl)
+  (:local-nicknames (#:core #:almighty-bolt/internals)
+                    (#:registry #:almighty-bolt-7guis/common/registry)
+                    (#:objc #:almighty-bolt/platform/macos/objc)
+                    (#:host #:almighty-bolt/host)
+                    (#:macos-host #:almighty-bolt/platform/macos/host)
+                    (#:device #:almighty-bolt/render/metal/device)
+                    (#:target #:almighty-bolt/render/metal/target)))
+
+(in-package #:almighty-bolt-scripts/replay)
+
+;;;; Play a replay script back into one of the 7GUIs apps, with the real text engine, and say
+;;;; what happened. From the repository root:  make replay SCRIPT=path [FREEZE=path]
+
+(defun environment (name)
+  (let ((value (uiop:getenv name)))
+    (and value (plusp (length value)) value)))
+
+(defun run-once (script task)
+  "Play SCRIPT into a new app of TASK. Returns the result."
+  (let ((object (registry:make-app-object (registry:find-app task))))
+    (objc:with-masked-float-traps
+      (objc:with-autorelease-pool
+        (let* ((host (macos-host:make-host (make-instance 'core:app-instance) (device:default-device)
+                                     target:+pixel-format-bgra8-unorm+ :capacity 1024 :scale 2))
+               (context (host:host-context host)))
+          (core:replay script object context))))))
+
+(defun report (result task)
+  (format t "~&~(~a~): ~d frames, ~d builds, ~d hit the settle cap, ~d checkpoints~%"
+          task (core:replay-result-frames result) (core:replay-result-builds result)
+          (core:replay-result-capped result) (length (core:replay-result-checkpoints result)))
+  (dolist (checkpoint (core:replay-result-checkpoints result))
+    (unless (core:checkpoint-passed-p checkpoint)
+      (format t "  FAILED ~s at ~,3f s: expected ~a, the frame hashes to ~a~%"
+              (core:checkpoint-result-name checkpoint)
+              (/ (core:checkpoint-result-time checkpoint) 1d9)
+              (core:checkpoint-result-expected checkpoint)
+              (core:checkpoint-result-actual checkpoint))))
+  (let ((failed (count-if-not #'core:checkpoint-passed-p (core:replay-result-checkpoints result))))
+    (format t "~&~[All checkpoints hold.~:;~:*~d checkpoint~:p failed.~]~%" failed)
+    (zerop failed)))
+
+(defun main ()
+  (let* ((path (or (environment "SCRIPT") (error "Say which script with SCRIPT=path.")))
+         (script (core:load-script path))
+         (header (core:script-header script))
+         (task (getf header :app))
+         (freeze (environment "FREEZE")))
+    (unless task
+      (error "The script's header names no :app."))
+    (asdf:load-system "almighty-bolt-7guis/apps")
+    (asdf:load-system "almighty-bolt-stress/apps")
+    (cond
+      (freeze
+       (let* ((with (core:script-with-checkpoints script))
+              (first-run (run-once with task))
+              (second-run (run-once with task)))
+         (unless (equalp (core:replay-result-hashes first-run) (core:replay-result-hashes second-run))
+           (format t "~&The two runs of the script give different frames: not writing ~a.~%" freeze)
+           (uiop:quit 1))
+         (core:save-script (core:freeze-checkpoints with first-run) freeze)
+         (report first-run task)
+         (format t "~&Played twice with the same frames; wrote ~a.~%" freeze)))
+      (t
+       (let ((result (run-once script task)))
+         (unless (and (report result task) (core:replay-ok-p result))
+           (uiop:quit 1)))))))
+
+(main)

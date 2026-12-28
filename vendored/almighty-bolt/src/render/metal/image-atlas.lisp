@@ -1,0 +1,131 @@
+(defpackage #:almighty-bolt/render/metal/image-atlas
+  (:use #:cl)
+  (:local-nicknames (#:objc #:almighty-bolt/platform/macos/objc)
+                    (#:app-instance #:almighty-bolt/app-instance)
+                    (#:shelf #:almighty-bolt/render/atlas)
+                    (#:image #:almighty-bolt/image))
+  (:export #:image-atlas
+           #:make-image-atlas
+           #:image-atlas-texture
+           #:image-atlas-uv-buffer
+           #:image-atlas-size
+           #:image-atlas-count
+           #:image-atlas-full
+           #:clear-image-atlas
+           #:atlas-image-index))
+
+(in-package #:almighty-bolt/render/metal/image-atlas)
+
+;;; Images packed into one colour texture, as glyphs are into the glyph atlas, so that an image is
+;;; one textured quad and a frame is still one draw. An image is copied in the first time it is
+;;; drawn and found by its id after that. Images are sampled smoothly, so that one drawn larger or
+;;; smaller than its pixels is filtered; the shader keeps the texture coordinates half a texel
+;;; inside each image's own box, where the filter reads that image's texels only, so images can lie
+;;; edge to edge without one bleeding into the next.
+;;;
+;;; As with the glyph atlas, a full atlas signals IMAGE-ATLAS-FULL (a GLYPHS-FULL), and the frame
+;;; is built again on an emptied atlas. An image that would not fit even in an empty one signals
+;;; IMAGE-TOO-LARGE instead.
+
+(defconstant +pixel-format-rgba8-unorm+ 70)
+(defconstant +usage-shader-read+ 1)
+(defconstant +storage-shared+ 0)
+
+(define-condition image-atlas-full (app-instance:glyphs-full)
+  ((what :initarg :what :reader image-atlas-full-what))
+  (:report (lambda (condition stream)
+             (format stream "The image atlas is full (~a)." (image-atlas-full-what condition)))))
+
+(defstruct (image-atlas (:constructor %make-image-atlas))
+  (texture 0 :type (unsigned-byte 64) :read-only t)
+  (uv-buffer 0 :type (unsigned-byte 64) :read-only t)
+  (uv-contents 0 :type (unsigned-byte 64) :read-only t)
+  (size 0 :type fixnum :read-only t)
+  (capacity 0 :type fixnum :read-only t)
+  (count 0 :type fixnum)
+  (table (make-hash-table :test 'eql) :read-only t)
+  (packer nil :read-only t))
+
+(defun make-image-atlas (device &key (size 2048) (capacity 1024))
+  "An empty image atlas on DEVICE: a SIZE by SIZE colour texture and room for CAPACITY images."
+  (let* ((descriptor (objc:msg-send :id (objc:objc-class "MTLTextureDescriptor")
+                                    "texture2DDescriptorWithPixelFormat:width:height:mipmapped:"
+                                    (:ulong +pixel-format-rgba8-unorm+) (:ulong size) (:ulong size)
+                                    (:bool nil)))
+         (texture (progn
+                    (objc:msg-send :void descriptor "setUsage:" (:ulong +usage-shader-read+))
+                    (objc:msg-send :void descriptor "setStorageMode:" (:ulong +storage-shared+))
+                    (objc:msg-send :id device "newTextureWithDescriptor:" (:id descriptor))))
+         (uv-buffer (objc:msg-send :id device "newBufferWithLength:options:"
+                                   (:ulong (* capacity 16)) (:ulong 0))))
+    ;; The texture is not cleared: only the boxes images were copied into are ever sampled.
+    (%make-image-atlas :texture texture
+                       :uv-buffer uv-buffer
+                       :uv-contents (objc:msg-send :id uv-buffer "contents")
+                       :size size
+                       :capacity capacity
+                       :packer (shelf:make-shelf-packer size size))))
+
+(defun clear-image-atlas (atlas)
+  "Forget every image in ATLAS, so that it has all its room again. The GPU must not be drawing
+from it."
+  (clrhash (image-atlas-table atlas))
+  (setf (image-atlas-count atlas) 0)
+  (shelf:reset-shelf-packer (image-atlas-packer atlas))
+  atlas)
+
+(defun upload (atlas x y width height pixels)
+  "Copy the WIDTH by HEIGHT pixels PIXELS, four bytes each, into the texture with their top left at
+X, Y."
+  (sb-alien:with-alien ((region (array sb-alien:unsigned-long 6)))
+    (setf (sb-alien:deref region 0) x
+          (sb-alien:deref region 1) y
+          (sb-alien:deref region 2) 0
+          (sb-alien:deref region 3) width
+          (sb-alien:deref region 4) height
+          (sb-alien:deref region 5) 1)
+    (sb-sys:with-pinned-objects (pixels)
+      (objc:msg-send :void (image-atlas-texture atlas) "replaceRegion:mipmapLevel:withBytes:bytesPerRow:"
+                     (:pointer (sb-sys:sap-int (sb-alien:alien-sap region)))
+                     (:ulong 0)
+                     (:pointer (sb-sys:sap-int (sb-sys:vector-sap pixels)))
+                     (:ulong (* 4 width))))))
+
+(defun allocate-space (atlas width height)
+  "Find room for a WIDTH by HEIGHT image on the current shelf or a new one, and return its x and y."
+  (multiple-value-bind (x y) (shelf:shelf-pack (image-atlas-packer atlas) width height)
+    (unless x
+      (error 'image-atlas-full :what "no room for another image"))
+    (values x y)))
+
+(defun add-image (atlas image)
+  "Copy IMAGE into the atlas and return its index."
+  (let ((index (image-atlas-count atlas))
+        (width (image:image-pixel-width image))
+        (height (image:image-pixel-height image))
+        (size (image-atlas-size atlas)))
+    (when (or (> width size) (> height size))
+      (error 'image:image-too-large :width width :height height :size size))
+    (when (>= index (image-atlas-capacity atlas))
+      (error 'image-atlas-full :what "no room for another image's place"))
+    (multiple-value-bind (x y) (allocate-space atlas width height)
+      (upload atlas x y width height (image:image-pixels image))
+      (let ((sap (sb-sys:int-sap (image-atlas-uv-contents atlas)))
+            (offset (* index 16))
+            (size (float size 1f0)))
+        ;; The texture coordinates of the image: left, top, right, bottom.
+        (setf (sb-sys:sap-ref-single sap offset) (/ x size)
+              (sb-sys:sap-ref-single sap (+ offset 4)) (/ y size)
+              (sb-sys:sap-ref-single sap (+ offset 8)) (/ (+ x width) size)
+              (sb-sys:sap-ref-single sap (+ offset 12)) (/ (+ y height) size))))
+    (setf (image-atlas-count atlas) (1+ index))
+    index))
+
+(defun atlas-image-index (atlas image)
+  "The index of IMAGE in ATLAS, copying it in first if it is not there yet. Allocates nothing for
+an image already there."
+  (declare (type image-atlas atlas) (type image:image image))
+  (let ((table (image-atlas-table atlas))
+        (id (image:image-id image)))
+    (or (gethash id table)
+        (setf (gethash id table) (add-image atlas image)))))
