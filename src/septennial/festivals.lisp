@@ -6,7 +6,7 @@
 ;;;; readings come from the author's festival lectionary,
 ;;;; lectionary-data.lisp.
 
-(uiop:define-package #:shemittah/festivals
+(uiop:define-package #:septennial/festivals
   (:use #:cl)
   (:import-from #:calendar/utils
                 #:extract-day
@@ -20,7 +20,7 @@
                 #:hebrew-month-name)
   (:import-from #:calendar/rest-days
                 #:festival-day)
-  (:import-from #:shemittah/lectionary-data
+  (:import-from #:septennial/lectionary-data
                 #:*festival-lectionary*)
   (:export #:festival-shabbat
            #:*festival-shabbat-readings*
@@ -39,7 +39,7 @@
            #:weekday-festival-reading
            #:occasions-on))
 
-(in-package #:shemittah/festivals)
+(in-package #:septennial/festivals)
 
 (defun saturday-p (absolute)
   (= 6 (mod absolute 7)))

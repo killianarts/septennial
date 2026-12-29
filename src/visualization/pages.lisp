@@ -1,45 +1,45 @@
 ;;;; pages.lisp --- The pages of one cycle, and every page written at once.
 
-(uiop:define-package #:shemittah/visualization/pages
+(uiop:define-package #:septennial/visualization/pages
   (:use #:cl)
   (:import-from #:almighty-html
                 #:</>)
-  (:import-from #:shemittah/chart
+  (:import-from #:septennial/chart
                 #:*reference-cycle*
                 #:cycle-start-year)
-  (:import-from #:shemittah/visualization/static
+  (:import-from #:septennial/visualization/static
                 #:*timeline-css*
                 #:*weekday-toggle-script*)
-  (:import-from #:shemittah/visualization/entries
+  (:import-from #:septennial/visualization/entries
                 #:*cycle-rounds-cache*
                 #:*overview-cycles*
                 #:timeline-entries
                 #:timeline-entry-absolute
                 #:weekday-entries)
-  (:import-from #:shemittah/visualization/page
+  (:import-from #:septennial/visualization/page
                 #:page
                 #:cycle-name
                 #:inline-script
                 #:timeline-file
                 #:write-html
                 #:write-html-file)
-  (:import-from #:shemittah/visualization/dialog
+  (:import-from #:septennial/visualization/dialog
                 #:readings-dialog)
-  (:import-from #:shemittah/visualization/timeline
+  (:import-from #:septennial/visualization/timeline
                 #:cycle-timeline
                 #:page-header
                 #:rounds-timeline)
-  (:import-from #:shemittah/visualization/calendar
+  (:import-from #:septennial/visualization/calendar
                 #:calendar-layout)
-  (:import-from #:shemittah/visualization/overview
+  (:import-from #:septennial/visualization/overview
                 #:write-overview-html)
-  (:import-from #:shemittah/visualization/calendar-overview
+  (:import-from #:septennial/visualization/calendar-overview
                 #:write-calendar-overview-html)
   (:export #:format-timeline-html
            #:write-timeline-html
            #:write-timelines))
 
-(in-package #:shemittah/visualization/pages)
+(in-package #:septennial/visualization/pages)
 
 (defun format-timeline-html (&key (layout :cycle) (stream *standard-output*) links
                                (year *reference-cycle*) cycles)

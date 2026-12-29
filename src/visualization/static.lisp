@@ -4,7 +4,7 @@
 ;;;; what they are, and read in when the system loads.  Every page carries
 ;;;; its own copy inline, so a page is a single file that opens anywhere.
 
-(uiop:define-package #:shemittah/visualization/static
+(uiop:define-package #:septennial/visualization/static
   (:use #:cl)
   (:export #:*calendar-overview-css*
            #:*calendar-overview-script*
@@ -16,12 +16,12 @@
            #:*timeline-css*
            #:*weekday-toggle-script*))
 
-(in-package #:shemittah/visualization/static)
+(in-package #:septennial/visualization/static)
 
 (defun asset (name)
   "The text of the file NAME in src/visualization/assets/."
   (uiop:read-file-string
-   (asdf:system-relative-pathname "shemittah"
+   (asdf:system-relative-pathname "septennial"
                                   (concatenate 'string "src/visualization/assets/" name))
    :external-format :utf-8))
 

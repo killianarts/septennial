@@ -13,7 +13,7 @@
 ;;;; defines them; SHABBAT is the common special case, and reports the
 ;;;; run's times rather than the bare Saturday's.
 
-(uiop:define-package #:shemittah/shabbat
+(uiop:define-package #:septennial/shabbat
   (:use #:cl)
   (:import-from #:calendar/utils
                 #:extract-day
@@ -44,7 +44,7 @@
                 #:rest-day-p
                 #:shabbat-day-p
                 #:yom-tov)
-  (:import-from #:shemittah/readings
+  (:import-from #:septennial/readings
                 #:shemittah-reading
                 #:shemittah-readings
                 #:shemittah-shabbat
@@ -92,7 +92,7 @@
            #:format-shabbat
            #:format-observance))
 
-(in-package #:shemittah/shabbat)
+(in-package #:septennial/shabbat)
 
 (defvar *default-location*
   nil
@@ -133,7 +133,7 @@ in order.  A lone Shabbat is a run of one."
   havdalah-date
   location)
 
-;;; SHEMITTAH's rule for a bare list, repeated so OBSERVANCE can take the
+;;; SEPTENNIAL's rule for a bare list, repeated so OBSERVANCE can take the
 ;;; same arguments without reaching into that package.
 
 (defun to-absolute (date calendar)
@@ -206,7 +206,7 @@ NIL when no LOCATION was given or the sun does not set there that day.
 READING is the list of readings read that day, as from SHEMITTAH-READING --
 two sedarim when the chart combines them -- and READINGS every entry the
 table holds for the day; both are NIL outside the dated range of
-CALENDAR/SHEMITTAH.
+CALENDAR/SEPTENNIAL.
 
 HAVDALAH is the end of the whole run of rest days, so when a yom tov begins
 as Shabbat goes out it is the end of that festival, and HAVDALAH-DATE is

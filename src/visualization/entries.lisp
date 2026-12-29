@@ -7,23 +7,23 @@
 ;;;; portions come from the author's festival lectionary, since the chart's
 ;;;; own festival rows run several festivals' readings together.
 
-(uiop:define-package #:shemittah/visualization/entries
+(uiop:define-package #:septennial/visualization/entries
   (:use #:cl)
   (:import-from #:calendar/gregorian
                 #:gregorian-from-absolute)
   (:import-from #:calendar/hebrew
                 #:absolute-from-hebrew
                 #:hebrew-from-absolute)
-  (:import-from #:shemittah/readings
+  (:import-from #:septennial/readings
                 #:shemittah-reading
                 #:torah-reading-seder)
-  (:import-from #:shemittah/festivals
+  (:import-from #:septennial/festivals
                 #:festival-shabbat
                 #:festival-shabbat-readings
                 #:occasions-on
                 #:weekday-festival
                 #:weekday-festival-reading)
-  (:import-from #:shemittah/chart
+  (:import-from #:septennial/chart
                 #:*reference-cycle*
                 #:chart-round-slots
                 #:chart-rounds
@@ -54,7 +54,7 @@
            #:weekday-entries
            #:weekday-p))
 
-(in-package #:shemittah/visualization/entries)
+(in-package #:septennial/visualization/entries)
 
 (defstruct (timeline-entry (:constructor %make-timeline-entry))
   "One Shabbat.  SEDARIM are the seder numbers read, or FESTIVALS the

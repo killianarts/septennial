@@ -15,7 +15,7 @@
 ;;;;            so Tishri of round 1 sits beside Nisan of round 2, and a
 ;;;;            curve joins each seder's two readings
 
-(uiop:define-package #:shemittah/visualization/timeline
+(uiop:define-package #:septennial/visualization/timeline
   (:use #:cl)
   (:import-from #:almighty-html
                 #:</>)
@@ -23,14 +23,14 @@
                 #:extract-day
                 #:extract-month
                 #:extract-year)
-  (:import-from #:shemittah/readings
+  (:import-from #:septennial/readings
                 #:shemittah-seder)
-  (:import-from #:shemittah/chart
+  (:import-from #:septennial/chart
                 #:*reference-cycle*
                 #:round-start)
-  (:import-from #:shemittah/visualization/static
+  (:import-from #:septennial/visualization/static
                 #:*links-script*)
-  (:import-from #:shemittah/visualization/entries
+  (:import-from #:septennial/visualization/entries
                 #:entry-kind
                 #:round-month
                 #:timeline-entry-absolute
@@ -42,14 +42,14 @@
                 #:timeline-entry-round
                 #:timeline-entry-sedarim
                 #:weekday-p)
-  (:import-from #:shemittah/visualization/labels
+  (:import-from #:septennial/visualization/labels
                 #:gregorian-label
                 #:hebrew-label
                 #:month-label
                 #:month-name
                 #:weekday-name
                 #:year-label)
-  (:import-from #:shemittah/visualization/page
+  (:import-from #:septennial/visualization/page
                 #:colour-key
                 #:cycle-name
                 #:inline-script
@@ -62,7 +62,7 @@
            #:rounds-timeline
            #:year-bar))
 
-(in-package #:shemittah/visualization/timeline)
+(in-package #:septennial/visualization/timeline)
 
 ;;; A card.
 

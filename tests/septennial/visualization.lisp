@@ -1,6 +1,6 @@
-;;;; visualization.lisp --- Tests for shemittah/visualization.
+;;;; visualization.lisp --- Tests for septennial/visualization.
 
-(defpackage #:shemittah/visualization-tests
+(defpackage #:septennial/visualization-tests
   (:use #:cl)
   (:import-from #:fiveam
                 #:def-suite
@@ -9,7 +9,7 @@
                 #:test)
   (:import-from #:calendar
                 #:absolute-from-hebrew)
-  (:import-from #:shemittah/visualization
+  (:import-from #:septennial/visualization
                 #:*overview-cycles*
                 #:cycle-rounds
                 #:format-overview-html
@@ -22,12 +22,12 @@
                 #:timeline-entry-sedarim
                 #:weekday-entries))
 
-(in-package #:shemittah/visualization-tests)
+(in-package #:septennial/visualization-tests)
 
-(def-suite :shemittah/visualization
+(def-suite :septennial/visualization
   :description "The author's chart as a timeline.")
 
-(in-suite :shemittah/visualization)
+(in-suite :septennial/visualization)
 
 (defun heb (month day year) (absolute-from-hebrew (list month day year)))
 
@@ -213,10 +213,10 @@ reads every seder once, in order, in each round."
                entries))))
 
 (test pages-per-cycle
-  (is (equal "timeline-two-rounds.html" (shemittah/visualization/page:timeline-file :rounds 5783)))
-  (is (equal "timeline-two-rounds-5790.html" (shemittah/visualization/page:timeline-file :rounds 5790)))
-  (is (equal "timeline-seven-years-5790.html" (shemittah/visualization/page:timeline-file :cycle 5790)))
-  (is (equal "timeline-overview.html" (shemittah/visualization/page:timeline-file :overview 5790)))
+  (is (equal "timeline-two-rounds.html" (septennial/visualization/page:timeline-file :rounds 5783)))
+  (is (equal "timeline-two-rounds-5790.html" (septennial/visualization/page:timeline-file :rounds 5790)))
+  (is (equal "timeline-seven-years-5790.html" (septennial/visualization/page:timeline-file :cycle 5790)))
+  (is (equal "timeline-overview.html" (septennial/visualization/page:timeline-file :overview 5790)))
   (let ((html (with-output-to-string (out)
                 (format-timeline-html :layout :cycle :year 5790 :stream out :links t
                                       :cycles '(5783 5790 5797)))))
@@ -311,14 +311,14 @@ every day with a reading opening the dialog."
     (is (search "<dialog id=\"readings\"" html))))
 
 (test calendar-pages
-  (is (equal "timeline-calendar.html" (shemittah/visualization/page:timeline-file :calendar 5783)))
-  (is (equal "timeline-calendar-5790.html" (shemittah/visualization/page:timeline-file :calendar 5790))))
+  (is (equal "timeline-calendar.html" (septennial/visualization/page:timeline-file :calendar 5783)))
+  (is (equal "timeline-calendar-5790.html" (septennial/visualization/page:timeline-file :calendar 5790))))
 
 ;;; The calendar overview.
 
 (test calendar-overview-page
   (let ((html (with-output-to-string (out)
-                (shemittah/visualization:format-calendar-overview-html :stream out :years '(5783 5790 5797)
+                (septennial/visualization:format-calendar-overview-html :stream out :years '(5783 5790 5797)
                                                         :links t))))
     (is (= 3 (count-matches html "\"src\":")))
     (is (= 21 (count-matches html "\"label\":")))
@@ -343,7 +343,7 @@ every day with a reading opening the dialog."
 
 (test calendar-overview-in-the-views
   (is (equal "timeline-calendar-overview.html"
-             (shemittah/visualization/page:timeline-file :calendar-overview 5790)))
+             (septennial/visualization/page:timeline-file :calendar-overview 5790)))
   (let ((html (with-output-to-string (out)
                 (format-timeline-html :layout :calendar :year 5790 :stream out :links t
                                       :cycles '(5783 5790)))))

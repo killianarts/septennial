@@ -13,22 +13,22 @@
 ;;;; From a REPL that can open a window (Sly or SLIME on SBCL), started in
 ;;;; the project root:
 ;;;;   (load "scripts/registry.lisp")
-;;;;   (asdf:load-system "shemittah-app")
-;;;;   (shemittah-app:open-readings)
+;;;;   (asdf:load-system "septennial-app")
+;;;;   (septennial-app:open-readings)
 ;;;; As a program:
 ;;;;   sbcl --load scripts/readings-app.lisp
 
-(uiop:define-package #:shemittah-app
+(uiop:define-package #:septennial-app
   (:use #:cl)
   (:local-nicknames (#:bolt #:almighty-bolt))
-  (:import-from #:shemittah/readings
+  (:import-from #:septennial/readings
                 #:shemittah-seder)
-  (:import-from #:shemittah/festivals
+  (:import-from #:septennial/festivals
                 #:festival-lectionary
                 #:festival-prophets
                 #:occasion-haftarah
                 #:weekday-festival-lectionary)
-  (:import-from #:shemittah/visualization/entries
+  (:import-from #:septennial/visualization/entries
                 #:timeline-entry-absolute
                 #:timeline-entry-cycle
                 #:timeline-entry-festivals
@@ -36,7 +36,7 @@
                 #:timeline-entry-round
                 #:timeline-entry-sedarim
                 #:weekday-p)
-  (:import-from #:shemittah-app/dates
+  (:import-from #:septennial-app/dates
                 #:date-error
                 #:date-error-message
                 #:day-label
@@ -46,30 +46,30 @@
                 #:parse-hebrew-date
                 #:today
                 #:weekday)
-  (:import-from #:shemittah-app/days
+  (:import-from #:septennial-app/days
                 #:reading-day-after
                 #:reading-day-before
                 #:reading-day-on-or-after)
-  (:import-from #:shemittah-app/places
+  (:import-from #:septennial-app/places
                 #:default-place
                 #:place-label
                 #:place-minutes
                 #:save-place)
-  (:import-from #:shemittah-app/times
+  (:import-from #:septennial-app/times
                 #:observance-times)
-  (:import-from #:shemittah-app/calendar
+  (:import-from #:septennial-app/calendar
                 #:calendar-view
                 #:dark-theme-p
                 #:view-for
                 #:view-mode)
-  (:import-from #:shemittah-app/location
+  (:import-from #:septennial-app/location
                 #:location-dialog
                 #:make-picker)
   (:export #:make-readings-app
            #:open-readings
            #:run-readings))
 
-(in-package #:shemittah-app)
+(in-package #:septennial-app)
 
 (defun problem-color ()
   "Red for error messages, legible on light and dark themes."

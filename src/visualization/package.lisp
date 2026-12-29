@@ -1,8 +1,8 @@
-;;;; package.lisp --- The SHEMITTAH/VISUALIZATION facade package.
+;;;; package.lisp --- The SEPTENNIAL/VISUALIZATION facade package.
 ;;;;
 ;;;; Pages that show the septennial cycle: the author's chart rebuilt for
 ;;;; any cycle, the timelines, the calendar, and the overviews of many
-;;;; cycles.  Each file is its own package, SHEMITTAH/VISUALIZATION/ and the
+;;;; cycles.  Each file is its own package, SEPTENNIAL/VISUALIZATION/ and the
 ;;;; file's name, importing what it uses from the files before it:
 ;;;;
 ;;;;   static.lisp             the pages' stylesheets and scripts, from assets/
@@ -24,14 +24,14 @@
 ;;;; from closing its <script> early.
 ;;;;
 ;;;; This package exports only what a caller needs: the entries, and the
-;;;; functions that write each page.  Unlike the CALENDAR and SHEMITTAH
+;;;; functions that write each page.  Unlike the CALENDAR and SEPTENNIAL
 ;;;; facades it does not re-export its sub-packages whole, since most of
 ;;;; what they export is shared only between the files.  It must be loaded
 ;;;; last.
 
-(uiop:define-package #:shemittah/visualization
+(uiop:define-package #:septennial/visualization
   (:use #:cl)
-  (:import-from #:shemittah/visualization/entries
+  (:import-from #:septennial/visualization/entries
                 #:*overview-cycles*
                 #:cycle-rounds
                 #:timeline-entries
@@ -46,16 +46,16 @@
                 #:timeline-entry-round
                 #:timeline-entry-sedarim
                 #:weekday-entries)
-  (:import-from #:shemittah/visualization/chart
+  (:import-from #:septennial/visualization/chart
                 #:format-chart-html
                 #:write-chart-html)
-  (:import-from #:shemittah/visualization/overview
+  (:import-from #:septennial/visualization/overview
                 #:format-overview-html
                 #:write-overview-html)
-  (:import-from #:shemittah/visualization/calendar-overview
+  (:import-from #:septennial/visualization/calendar-overview
                 #:format-calendar-overview-html
                 #:write-calendar-overview-html)
-  (:import-from #:shemittah/visualization/pages
+  (:import-from #:septennial/visualization/pages
                 #:format-timeline-html
                 #:write-timeline-html
                 #:write-timelines)

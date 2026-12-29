@@ -6,7 +6,7 @@
 ;;;; that the day exists, and signal DATE-ERROR, which says what is wrong,
 ;;;; when it does not.
 
-(uiop:define-package #:shemittah-app/dates
+(uiop:define-package #:septennial-app/dates
   (:use #:cl)
   (:import-from #:calendar/utils
                 #:extract-day
@@ -22,7 +22,7 @@
                 #:hebrew-leap-year
                 #:hebrew-month-name
                 #:last-day-of-hebrew-month)
-  (:import-from #:shemittah/visualization/labels
+  (:import-from #:septennial/visualization/labels
                 #:gregorian-label
                 #:hebrew-label)
   (:export #:date-error
@@ -35,7 +35,7 @@
            #:hebrew-day-label
            #:gregorian-day-label))
 
-(in-package #:shemittah-app/dates)
+(in-package #:septennial-app/dates)
 
 (define-condition date-error (error)
   ((message :initarg :message :reader date-error-message))

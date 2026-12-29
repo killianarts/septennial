@@ -4,10 +4,10 @@
 ;;;; of the countries (letters typed in it go to the country they begin), and
 ;;;; a list of the chosen country's cities, which opens on the chosen one.
 
-(uiop:define-package #:shemittah-app/location
+(uiop:define-package #:septennial-app/location
   (:use #:cl)
   (:local-nicknames (#:bolt #:almighty-bolt))
-  (:import-from #:shemittah-app/places
+  (:import-from #:septennial-app/places
                 #:countries
                 #:country-places
                 #:place-city
@@ -19,7 +19,7 @@
            #:make-picker
            #:location-dialog))
 
-(in-package #:shemittah-app/location)
+(in-package #:septennial-app/location)
 
 
 (defstruct (picker (:constructor %make-picker))

@@ -1,6 +1,6 @@
 ;;;; labels.lisp --- Dates and names as the pages print them, and JSON.
 
-(uiop:define-package #:shemittah/visualization/labels
+(uiop:define-package #:septennial/visualization/labels
   (:use #:cl)
   (:import-from #:calendar/utils
                 #:extract-day
@@ -12,7 +12,7 @@
                 #:absolute-from-hebrew
                 #:hebrew-month-name
                 #:last-month-of-hebrew-year)
-  (:import-from #:shemittah/visualization/entries
+  (:import-from #:septennial/visualization/entries
                 #:timeline-entry-absolute
                 #:timeline-entry-hebrew-date
                 #:weekday-p)
@@ -29,7 +29,7 @@
            #:weekday-name
            #:year-label))
 
-(in-package #:shemittah/visualization/labels)
+(in-package #:septennial/visualization/labels)
 
 (defparameter *gregorian-months*
   #("" "Jan" "Feb" "Mar" "Apr" "May" "Jun" "Jul" "Aug" "Sep" "Oct" "Nov" "Dec"))

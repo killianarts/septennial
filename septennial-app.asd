@@ -5,7 +5,7 @@
 ;;;
 ;;;   sbcl --load scripts/readings-app.lisp
 
-(defsystem "shemittah-app"
+(defsystem "septennial-app"
   :version "0.1.0"
   :author "Micah Jonah Killian"
   :license "Public domain"
@@ -14,7 +14,7 @@
 the readings for any Hebrew or Gregorian date, converts between the two,
 shows a month at a time, and gives candle lighting and havdalah for a
 chosen city."
-  :depends-on ("calendar" "shemittah" "shemittah/visualization"
+  :depends-on ("calendar" "septennial" "septennial/visualization"
                "almighty-bolt" "almighty-bolt-almighty" "almighty-toki")
   :pathname "src/app/"
   :serial t

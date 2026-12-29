@@ -7,7 +7,7 @@
 ;;;; longer round.  Zooming and choosing cycles happen in the browser, so
 ;;;; the page carries every cycle it is given, computed here.
 
-(uiop:define-package #:shemittah/visualization/overview
+(uiop:define-package #:septennial/visualization/overview
   (:use #:cl)
   (:import-from #:almighty-html
                 #:</>)
@@ -18,26 +18,26 @@
                 #:gregorian-from-absolute)
   (:import-from #:calendar/hebrew
                 #:hebrew-from-absolute)
-  (:import-from #:shemittah/readings
+  (:import-from #:septennial/readings
                 #:shemittah-seder)
-  (:import-from #:shemittah/festivals
+  (:import-from #:septennial/festivals
                 #:festival-reading)
-  (:import-from #:shemittah/chart
+  (:import-from #:septennial/chart
                 #:*reference-cycle*
                 #:cycle-start-year)
-  (:import-from #:shemittah/visualization/static
+  (:import-from #:septennial/visualization/static
                 #:*overview-css*
                 #:*overview-script*
                 #:*timeline-css*)
-  (:import-from #:shemittah/visualization/entries
+  (:import-from #:septennial/visualization/entries
                 #:*overview-cycles*
                 #:cycle-rounds)
-  (:import-from #:shemittah/visualization/labels
+  (:import-from #:septennial/visualization/labels
                 #:gregorian-label
                 #:hebrew-label
                 #:json-string
                 #:month-name)
-  (:import-from #:shemittah/visualization/page
+  (:import-from #:septennial/visualization/page
                 #:page
                 #:colour-key
                 #:cycle-name
@@ -52,7 +52,7 @@
            #:shown-cycles
            #:write-overview-html))
 
-(in-package #:shemittah/visualization/overview)
+(in-package #:septennial/visualization/overview)
 
 (defun write-overview-cycle (year stream &optional links)
   "One cycle as JSON: {y, src, page, r: [round, round], m: [months, months]}.

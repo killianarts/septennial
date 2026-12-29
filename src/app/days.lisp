@@ -7,21 +7,21 @@
 ;;;; for any other.  Building a cycle lays out its chart, which takes a
 ;;;; moment, so each cycle is built once and kept.
 
-(uiop:define-package #:shemittah-app/days
+(uiop:define-package #:septennial-app/days
   (:use #:cl)
   (:import-from #:calendar/utils
                 #:extract-year)
   (:import-from #:calendar/hebrew
                 #:hebrew-from-absolute)
-  (:import-from #:shemittah/chart
+  (:import-from #:septennial/chart
                 #:cycle-start-year)
-  (:import-from #:shemittah/visualization/entries
+  (:import-from #:septennial/visualization/entries
                 #:*cycle-rounds-cache*
                 #:*overview-cycles*
                 #:timeline-entries
                 #:timeline-entry-absolute
                 #:weekday-entries)
-  (:import-from #:shemittah-app/dates
+  (:import-from #:septennial-app/dates
                 #:date-error
                 #:hebrew-day-label)
   (:export #:first-year
@@ -31,7 +31,7 @@
            #:reading-day-before
            #:reading-day-after))
 
-(in-package #:shemittah-app/days)
+(in-package #:septennial-app/days)
 
 (defun first-year () (first *overview-cycles*))
 (defun last-year () (+ 6 (car (last *overview-cycles*))))

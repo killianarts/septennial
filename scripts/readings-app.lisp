@@ -8,6 +8,6 @@
 (require :asdf)
 (load (merge-pathnames "scripts/registry.lisp" (uiop:getcwd)))
 
-(asdf:load-system "shemittah-app")
+(asdf:load-system "septennial-app")
 
-(uiop:symbol-call :shemittah-app :run-readings)
+(uiop:symbol-call :septennial-app :run-readings)

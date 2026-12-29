@@ -4,10 +4,10 @@
 ;;;; large cities, grouped by country, each with its latitude, longitude
 ;;;; and IANA time zone.  A few Israeli cities light earlier than the usual
 ;;;; eighteen minutes before sunset, as their custom is.  The choice is
-;;;; kept in ~/.config/shemittah-app/location.sexp; until there is one, the
+;;;; kept in ~/.config/septennial-app/location.sexp; until there is one, the
 ;;;; first city in this computer's time zone is used.
 
-(uiop:define-package #:shemittah-app/places
+(uiop:define-package #:septennial-app/places
   (:use #:cl)
   (:import-from #:calendar/solar
                 #:make-location)
@@ -29,7 +29,7 @@
            #:default-place
            #:save-place))
 
-(in-package #:shemittah-app/places)
+(in-package #:septennial-app/places)
 
 (defparameter *gazetteer*
   '(("Argentina"
@@ -318,7 +318,7 @@ it first; at most LIMIT."
 ;;; Remembering the choice.
 
 (defun saved-file ()
-  (uiop:xdg-config-home "shemittah-app/location.sexp"))
+  (uiop:xdg-config-home "septennial-app/location.sexp"))
 
 (defun save-place (place)
   "Keep PLACE as the one to start with next time."

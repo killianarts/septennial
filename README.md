@@ -1,4 +1,4 @@
-# cl-hebcal
+# septennial
 
 Common Lisp code for the Hebrew calendar and the Torah readings that follow it:
 
@@ -9,7 +9,7 @@ Common Lisp code for the Hebrew calendar and the Torah readings that follow it:
 - **The Bet Din Bet El septennial Torah cycle**: 175 sedarim read twice
   every seven years, laid onto any cycle by the author's rules.
 - **HTML pages** of the cycle: charts, timelines, calendars and overviews.
-- **Desktop window** (`shemittah-app`): a native readings and calendar window
+- **Desktop window** (`septennial-app`): a native readings and calendar window
   built with [almighty-bolt](https://github.com/killianarts/almighty-bolt) and
   [almighty-bolt-almighty](https://github.com/killianarts/almighty-bolt-almighty)
   (SBCL 2.6+ on macOS, Windows 11, and Linux under Wayland). It finds the
@@ -22,12 +22,12 @@ Common Lisp code for the Hebrew calendar and the Torah readings that follow it:
 | System                    | Depends on                   | Contents                                                   |
 |---------------------------|------------------------------|------------------------------------------------------------|
 | `calendar`                | `almighty-toki`              | Calendar conversions, holidays, solar times, rest days     |
-| `shemittah`               | `calendar`, `almighty-toki`  | The sedarim, festival lectionary, charts, Shabbat summaries |
-| `shemittah/visualization` | `shemittah`, `almighty-html`                                                                           | The HTML pages                                             |
-| `shemittah-app`           | `calendar`, `shemittah`, `shemittah/visualization`, `almighty-bolt`, `almighty-bolt-almighty`, `almighty-toki` | The desktop readings and calendar window (SBCL 2.6+)       |
+| `septennial`               | `calendar`, `almighty-toki`  | The sedarim, festival lectionary, charts, Shabbat summaries |
+| `septennial/visualization` | `septennial`, `almighty-html`                                                                           | The HTML pages                                             |
+| `septennial-app`           | `calendar`, `septennial`, `septennial/visualization`, `almighty-bolt`, `almighty-bolt-almighty`, `almighty-toki` | The desktop readings and calendar window (SBCL 2.6+)       |
 
 Each source file is its own package, such as `calendar/hebrew`. The
-`calendar`, `shemittah` and `shemittah/visualization` packages re-export
+`calendar`, `septennial` and `septennial/visualization` packages re-export
 everything beneath them. The tests use FiveAM.
 
 ## Getting started
@@ -80,18 +80,18 @@ Every suite should report `Fail: 0`. Skipped checks are known limits.
 
 ```sh
 sbcl --non-interactive --load scripts/write-pages.lisp
-open doc/shemittah/charts/cycle-5783.html
+open doc/septennial/charts/cycle-5783.html
 ```
 
 This writes the charts for the cycles beginning in 5783 and 5790 to
-`doc/shemittah/charts/`. It writes the timelines, calendars and overviews
-for 5741–5860 to `doc/shemittah/timelines/`. To chart any other cycle,
+`doc/septennial/charts/`. It writes the timelines, calendars and overviews
+for 5741–5860 to `doc/septennial/timelines/`. To chart any other cycle,
 start `sbcl` and give it a year in that cycle:
 
 ```lisp
 (load "scripts/registry.lisp")
-(asdf:load-system "shemittah/visualization")
-(shemittah/visualization:write-chart-html (shemittah:shemittah-chart 5797)
+(asdf:load-system "septennial/visualization")
+(septennial/visualization:write-chart-html (septennial:shemittah-chart 5797)
                                           "cycle-5797.html")
 ```
 
@@ -106,7 +106,7 @@ sbcl --load scripts/readings-app.lisp
 
 The first run takes longer because it compiles everything. Closing the
 window ends the process. The city you choose is saved in
-`~/.config/shemittah-app/location.sexp`; until you choose one, the app
+`~/.config/septennial-app/location.sexp`; until you choose one, the app
 uses the first city it knows in your computer's time zone.
 
 To work on the app from a REPL that can open windows (Sly or SLIME on
@@ -114,8 +114,8 @@ SBCL, or any SBCL REPL on Windows), start it in the project root:
 
 ```lisp
 (load "scripts/registry.lisp")
-(asdf:load-system "shemittah-app")
-(shemittah-app:open-readings)
+(asdf:load-system "septennial-app")
+(septennial-app:open-readings)
 ```
 
 ### Windows
@@ -170,7 +170,7 @@ commands in PowerShell.
 
 ```powershell
 sbcl --non-interactive --load scripts/write-pages.lisp
-start doc\shemittah\charts\cycle-5783.html
+start doc\septennial\charts\cycle-5783.html
 ```
 
 To run the Python scripts in the [Scripts](#scripts) table, write `py`
@@ -183,13 +183,13 @@ Nisan is 1 and Tishri is 7.
 
 ```lisp
 (load "scripts/registry.lisp")
-(asdf:load-system "shemittah")
+(asdf:load-system "septennial")
 
 (calendar:hebrew-from-absolute (calendar:absolute-from-gregorian '(12 12 2026)))
 ;; => (10 2 5787), 2 Teveth 5787
 
-(shemittah:format-shabbat
- (shemittah:shabbat '(12 12 2026)
+(septennial:format-shabbat
+ (septennial:shabbat '(12 12 2026)
    :location (calendar:make-location :latitude 40.7128 :longitude -74.006
                                      :timezone "America/New_York")))
 ```
@@ -206,9 +206,9 @@ Shabbat 2 Teveth 5787
 
 Other entry points:
 
-- `shemittah:shemittah-reading`: the readings for a date.
-- `shemittah:observance`: a whole run of rest days.
-- `shemittah:shemittah-chart`: a cycle's chart.
+- `septennial:shemittah-reading`: the readings for a date.
+- `septennial:observance`: a whole run of rest days.
+- `septennial:shemittah-chart`: a cycle's chart.
 - `calendar:candle-lighting-for` and `calendar:havdalah-for`: the times
   alone.
 
@@ -217,9 +217,9 @@ Other entry points:
 | Command                                                     | What it does                                                |
 |-------------------------------------------------------------|-------------------------------------------------------------|
 | `sbcl --non-interactive --load scripts/test.lisp`           | Runs the tests                                              |
-| `sbcl --non-interactive --load scripts/write-pages.lisp`    | Regenerates `doc/shemittah/charts/` and `timelines/`        |
+| `sbcl --non-interactive --load scripts/write-pages.lisp`    | Regenerates `doc/septennial/charts/` and `timelines/`        |
 | `sbcl --load scripts/readings-app.lisp`                     | Opens the desktop readings and calendar window              |
-| `python3 scripts/import-shemittah.py`                       | Regenerates `src/shemittah/*-data.lisp` from `data/`        |
+| `python3 scripts/import-shemittah.py`                       | Regenerates `src/septennial/*-data.lisp` from `data/`        |
 | `python3 scripts/diff-charts.py OLD.html NEW.html OUT.html` | Marks the changes between two charts                        |
 | `python3 scripts/facade.py PACKAGE:FILE ...`                | Prints a facade package's import and re-export clauses      |
 
@@ -230,15 +230,15 @@ commit `2002cfe`, so the importer won't run until it is restored.
 
 ```
 calendar.asd
-shemittah.asd
-shemittah-app.asd
+septennial.asd
+septennial-app.asd
 src/calendar/        conversions, holidays, solar times, rest days
-src/shemittah/       the cycle; *-data.lisp files are generated
+src/septennial/       the cycle; *-data.lisp files are generated
 src/visualization/   the HTML pages and their assets/
 src/app/             the desktop readings and calendar window
 tests/               FiveAM suites
 data/                copies of the author's charts
-doc/shemittah/       generated charts and timelines
+doc/septennial/       generated charts and timelines
 scripts/             see above
 references/          original sources, kept to test the ports against; read-only
 vendored/            vendored dependencies

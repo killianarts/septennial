@@ -6,28 +6,28 @@
 ;;;; every cycle shown sits together.  Like the overview, the page carries
 ;;;; every cycle and draws in the browser.
 
-(uiop:define-package #:shemittah/visualization/calendar-overview
+(uiop:define-package #:septennial/visualization/calendar-overview
   (:use #:cl)
   (:import-from #:almighty-html
                 #:</>)
   (:import-from #:calendar/hebrew
                 #:absolute-from-hebrew
                 #:last-day-of-hebrew-month)
-  (:import-from #:shemittah/readings
+  (:import-from #:septennial/readings
                 #:shemittah-seder)
-  (:import-from #:shemittah/festivals
+  (:import-from #:septennial/festivals
                 #:festival-reading
                 #:weekday-festival-reading)
-  (:import-from #:shemittah/chart
+  (:import-from #:septennial/chart
                 #:*reference-cycle*
                 #:cycle-start-year)
-  (:import-from #:shemittah/visualization/static
+  (:import-from #:septennial/visualization/static
                 #:*calendar-overview-css*
                 #:*calendar-overview-script*
                 #:*overview-css*
                 #:*timeline-css*
                 #:*weekday-toggle-script*)
-  (:import-from #:shemittah/visualization/entries
+  (:import-from #:septennial/visualization/entries
                 #:*overview-cycles*
                 #:entry-kind
                 #:timeline-entries
@@ -37,7 +37,7 @@
                 #:timeline-entry-hebrew-date
                 #:timeline-entry-sedarim
                 #:weekday-entries)
-  (:import-from #:shemittah/visualization/labels
+  (:import-from #:septennial/visualization/labels
                 #:gregorian-label
                 #:hebrew-label
                 #:hebrew-months
@@ -46,7 +46,7 @@
                 #:month-slot
                 #:weekday-name
                 #:year-label)
-  (:import-from #:shemittah/visualization/page
+  (:import-from #:septennial/visualization/page
                 #:page
                 #:colour-key
                 #:cycle-name
@@ -56,13 +56,13 @@
                 #:views
                 #:write-html
                 #:write-html-file)
-  (:import-from #:shemittah/visualization/overview
+  (:import-from #:septennial/visualization/overview
                 #:overview-controls
                 #:shown-cycles)
   (:export #:format-calendar-overview-html
            #:write-calendar-overview-html))
 
-(in-package #:shemittah/visualization/calendar-overview)
+(in-package #:septennial/visualization/calendar-overview)
 
 (defun write-calendar-overview-cycle (year stream &optional links)
   "One cycle as JSON: {y, src, page, years, e}.  PAGE is the cycle's

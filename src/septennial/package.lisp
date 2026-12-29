@@ -1,19 +1,19 @@
-;;;; package.lisp --- The SHEMITTAH facade package.
+;;;; package.lisp --- The SEPTENNIAL facade package.
 ;;;;
 ;;;; The Bet Din Bet El septennial Torah cycle, in four packages:
 ;;;;
-;;;;   shemittah/readings    the 175 sedarim and the author's dated chart
-;;;;   shemittah/festivals   festival readings, on Shabbat and on weekdays
-;;;;   shemittah/chart       the chart laid onto any septennial cycle
-;;;;   shemittah/shabbat     candles, readings and havdalah, joined
+;;;;   septennial/readings   the 175 sedarim and the author's dated chart
+;;;;   septennial/festivals  festival readings, on Shabbat and on weekdays
+;;;;   septennial/chart      the chart laid onto any septennial cycle
+;;;;   septennial/shabbat    candles, readings and havdalah, joined
 ;;;;
 ;;;; This package re-exports all of them, the same way CALENDAR does its
 ;;;; sub-packages; see src/calendar/package.lisp for why every symbol is
 ;;;; listed twice.  It must be loaded last.
 
-(uiop:define-package #:shemittah
+(uiop:define-package #:septennial
   (:use #:cl)
-  (:import-from #:shemittah/readings
+  (:import-from #:septennial/readings
                 #:*shemittah-seder-table*
                 #:shemittah-reading
                 #:shemittah-readings
@@ -36,7 +36,7 @@
                 #:torah-reading-title
                 #:torah-reading-torah
                 #:torah-reading-verses)
-  (:import-from #:shemittah/festivals
+  (:import-from #:septennial/festivals
                 #:*festival-lectionary*
                 #:*festival-lectionary-occasions*
                 #:*festival-shabbat-readings*
@@ -53,7 +53,7 @@
                 #:weekday-festival
                 #:weekday-festival-lectionary
                 #:weekday-festival-reading)
-  (:import-from #:shemittah/chart
+  (:import-from #:septennial/chart
                 #:*reference-cycle*
                 #:chart
                 #:chart-next-start
@@ -78,7 +78,7 @@
                 #:round-position
                 #:round-start
                 #:shemittah-chart)
-  (:import-from #:shemittah/shabbat
+  (:import-from #:septennial/shabbat
                 #:*default-location*
                 #:format-observance
                 #:format-shabbat
@@ -116,7 +116,7 @@
                 #:shabbat-readings
                 #:shabbat-yom-tov)
   (:reexport
-   #:shemittah/readings
-   #:shemittah/festivals
-   #:shemittah/chart
-   #:shemittah/shabbat))
+   #:septennial/readings
+   #:septennial/festivals
+   #:septennial/chart
+   #:septennial/shabbat))

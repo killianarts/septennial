@@ -1,6 +1,6 @@
 ;;;; readings.lisp --- Tests for the 3½-year Torah cycle.
 
-(defpackage #:shemittah/readings-tests
+(defpackage #:septennial/readings-tests
   (:use #:cl)
   (:import-from #:fiveam
                 #:def-suite
@@ -9,7 +9,7 @@
                 #:test)
   (:import-from #:calendar
                 #:absolute-from-hebrew)
-  (:import-from #:shemittah
+  (:import-from #:septennial
                 #:shemittah-reading
                 #:shemittah-readings
                 #:shemittah-seder
@@ -21,12 +21,12 @@
                 #:torah-reading-seder
                 #:torah-reading-verses))
 
-(in-package #:shemittah/readings-tests)
+(in-package #:septennial/readings-tests)
 
-(def-suite :shemittah/readings
+(def-suite :septennial/readings
   :description "Shemittah-cycle Torah readings.")
 
-(in-suite :shemittah/readings)
+(in-suite :septennial/readings)
 
 (test seder-catalog
   (let ((bereshit (shemittah-seder 175))

@@ -25,7 +25,7 @@
 ;;;; costs nothing, so the search gives it back exactly.
 
 
-(uiop:define-package #:shemittah/chart
+(uiop:define-package #:septennial/chart
   (:use #:cl)
   (:import-from #:calendar/utils
                 #:extract-day
@@ -36,10 +36,10 @@
                 #:absolute-from-hebrew
                 #:hebrew-from-absolute
                 #:hebrew-leap-year)
-  (:import-from #:shemittah/readings
+  (:import-from #:septennial/readings
                 #:shemittah-reading
                 #:torah-reading-seder)
-  (:import-from #:shemittah/festivals
+  (:import-from #:septennial/festivals
                 #:festival-shabbat
                 #:occasions-on)
   (:export #:*reference-cycle*
@@ -67,7 +67,7 @@
            #:chart-slot-occasions
            #:chart-seder-date))
 
-(in-package #:shemittah/chart)
+(in-package #:septennial/chart)
 
 (defparameter *reference-cycle* 5783
   "First year of the cycle the author's chart dates, and so the cycle every

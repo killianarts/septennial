@@ -6,7 +6,7 @@
 ;;;; interns a fresh, unbound symbol under the missing name.  These tests turn
 ;;;; that silent breakage into a failure.
 
-(defpackage #:shemittah/package-tests
+(defpackage #:septennial/package-tests
   (:use #:cl)
   (:import-from #:fiveam
                 #:def-suite
@@ -14,19 +14,19 @@
                 #:is
                 #:test))
 
-(in-package #:shemittah/package-tests)
+(in-package #:septennial/package-tests)
 
-(def-suite :shemittah/package
-  :description "The SHEMITTAH facade re-exports its sub-packages faithfully.")
+(def-suite :septennial/package
+  :description "The SEPTENNIAL facade re-exports its sub-packages faithfully.")
 
-(in-suite :shemittah/package)
+(in-suite :septennial/package)
 
 (defparameter *sub-packages*
-  '("SHEMITTAH/READINGS" "SHEMITTAH/FESTIVALS" "SHEMITTAH/CHART"
-    "SHEMITTAH/SHABBAT")
-  "Every package SHEMITTAH re-exports.")
+  '("SEPTENNIAL/READINGS" "SEPTENNIAL/FESTIVALS" "SEPTENNIAL/CHART"
+    "SEPTENNIAL/SHABBAT")
+  "Every package SEPTENNIAL re-exports.")
 
-(defun facade () (find-package "SHEMITTAH"))
+(defun facade () (find-package "SEPTENNIAL"))
 
 (defun external-symbols (package)
   (let ((syms '()))
@@ -34,7 +34,7 @@
     syms))
 
 (test facade-reexports-every-symbol
-  "Each sub-package's external symbols must be present in SHEMITTAH, external,
+  "Each sub-package's external symbols must be present in SEPTENNIAL, external,
 and the very same symbol -- not a same-named stand-in."
   (let ((missing '())
         (internal '())
@@ -47,7 +47,7 @@ and the very same symbol -- not a same-named stand-in."
                 ((not (eq found symbol)) (push (list package symbol) reinterned))
                 ((not (eq status :external)) (push (list package symbol) internal))))))
     (is (null missing)
-        "~d symbol~:p absent from SHEMITTAH (add to :IMPORT-FROM): ~s" 
+        "~d symbol~:p absent from SEPTENNIAL (add to :IMPORT-FROM): ~s" 
         (length missing) missing)
     (is (null reinterned)
         "~d symbol~:p reinterned rather than imported: ~s"
@@ -57,20 +57,20 @@ and the very same symbol -- not a same-named stand-in."
         (length internal) internal)))
 
 (test facade-exports-nothing-of-its-own
-  "SHEMITTAH should be a pure facade: everything it exports comes from a
-sub-package, so nothing is homed in SHEMITTAH itself."
+  "SEPTENNIAL should be a pure facade: everything it exports comes from a
+sub-package, so nothing is homed in SEPTENNIAL itself."
   (let ((homegrown '()))
     (do-external-symbols (s (facade))
       (when (eq (symbol-package s) (facade))
         (push s homegrown)))
     (is (null homegrown)
-        "~d symbol~:p homed in SHEMITTAH rather than a sub-package: ~s"
+        "~d symbol~:p homed in SEPTENNIAL rather than a sub-package: ~s"
         (length homegrown) homegrown)))
 
 (test facade-uses-only-common-lisp
-  "The house rule: :USE names CL and nothing else -- in every SHEMITTAH
+  "The house rule: :USE names CL and nothing else -- in every SEPTENNIAL
 package, the facade's sub-packages, the data and the visualization's alike."
-  (dolist (package (remove-if-not (lambda (name) (eql 0 (search "SHEMITTAH" name)))
+  (dolist (package (remove-if-not (lambda (name) (eql 0 (search "SEPTENNIAL" name)))
                                   (mapcar #'package-name (list-all-packages))))
     (let ((used (remove (find-package "COMMON-LISP")
                         (package-use-list (find-package package)))))
@@ -82,7 +82,7 @@ package, the facade's sub-packages, the data and the visualization's alike."
   (loop for directory in directories
         append (directory
                 (merge-pathnames "*.lisp" (asdf:system-relative-pathname
-                                           "shemittah" (format nil "src/~a/" directory))))))
+                                           "septennial" (format nil "src/~a/" directory))))))
 
 (defun package-names (file prefix)
   "The package names in the top-level forms of FILE that begin PREFIX, a
@@ -96,8 +96,8 @@ line at a time -- (uiop:define-package #:name or (in-package #:name."
 (test one-package-per-file
   "Every source file defines exactly one package, and enters no other.  A
 facade defines one and enters none."
-  (is (< 1 (length (source-files "shemittah" "visualization"))))
-  (dolist (file (source-files "shemittah" "visualization"))
+  (is (< 1 (length (source-files "septennial" "visualization"))))
+  (dolist (file (source-files "septennial" "visualization"))
     (let ((defined (package-names file "(uiop:define-package"))
           (entered (package-names file "(in-package")))
       (is (= 1 (length defined))

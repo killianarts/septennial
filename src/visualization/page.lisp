@@ -4,13 +4,13 @@
 ;;;; LABEL, TITLE ... -- becomes that tag, so no function here is named for
 ;;;; one.
 
-(uiop:define-package #:shemittah/visualization/page
+(uiop:define-package #:septennial/visualization/page
   (:use #:cl)
   (:import-from #:almighty-html
                 #:</>
                 #:define-component
                 #:render-to-stream)
-  (:import-from #:shemittah/chart
+  (:import-from #:septennial/chart
                 #:*reference-cycle*)
   (:export #:page
            #:colour-key
@@ -22,7 +22,7 @@
            #:write-html
            #:write-html-file))
 
-(in-package #:shemittah/visualization/page)
+(in-package #:septennial/visualization/page)
 
 (define-component page (&key title css children)
   "A whole HTML page titled TITLE, styled by CSS, with CHILDREN its body."

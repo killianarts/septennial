@@ -1,10 +1,10 @@
-;;;; shabbat.lisp --- Tests for shemittah/shabbat.
+;;;; shabbat.lisp --- Tests for septennial/shabbat.
 ;;;;
 ;;;; The summary is a join, so most of these check that the pieces line up
 ;;;; with what the underlying modules say on their own, rather than
 ;;;; re-deriving sunset or the seder sequence a second time.
 
-(defpackage #:shemittah/shabbat-tests
+(defpackage #:septennial/shabbat-tests
   (:use #:cl)
   (:import-from #:fiveam
                 #:def-suite
@@ -33,7 +33,7 @@
                 #:shabbat-day-p
                 #:yom-tov
                 #:yom-tov-p)
-  (:import-from #:shemittah
+  (:import-from #:septennial
                 #:format-observance
                 #:format-shabbat
                 #:observance
@@ -61,12 +61,12 @@
                 #:torah-reading-verses)
   (:local-nicknames (#:at #:almighty-toki)))
 
-(in-package #:shemittah/shabbat-tests)
+(in-package #:septennial/shabbat-tests)
 
-(def-suite :shemittah/shabbat
+(def-suite :septennial/shabbat
   :description "Candles, readings and havdalah, joined.")
 
-(in-suite :shemittah/shabbat)
+(in-suite :septennial/shabbat)
 
 (defparameter *nyc*
   (make-location :latitude 40.7128d0

@@ -4,7 +4,7 @@
 ;;;; while a defect stands, carrying the measurement as the reason, and
 ;;;; passes on its own once the defect is fixed.
 
-(defpackage #:shemittah/limits-tests
+(defpackage #:septennial/limits-tests
   (:use #:cl)
   (:import-from #:fiveam
                 #:def-suite
@@ -15,15 +15,15 @@
   (:import-from #:calendar
                 #:absolute-from-gregorian
                 #:gregorian-from-absolute)
-  (:import-from #:shemittah
+  (:import-from #:septennial
                 #:shemittah-reading))
 
-(in-package #:shemittah/limits-tests)
+(in-package #:septennial/limits-tests)
 
-(def-suite :shemittah/limits
+(def-suite :septennial/limits
   :description "The years over which the dated readings are trustworthy.")
 
-(in-suite :shemittah/limits)
+(in-suite :septennial/limits)
 
 (defmacro known-defect (test &rest reason)
   "Check TEST: a pass when true, else a SKIP carrying REASON."

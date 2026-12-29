@@ -6,7 +6,7 @@
 ;;;; prints the times on the place's own clock.  In Israel a festival is
 ;;;; kept one day, so the place decides that too.
 
-(uiop:define-package #:shemittah-app/times
+(uiop:define-package #:septennial-app/times
   (:use #:cl)
   (:import-from #:calendar/gregorian
                 #:gregorian-from-absolute)
@@ -14,11 +14,11 @@
                 #:candle-lighting-for
                 #:havdalah-for
                 #:rest-day-p)
-  (:import-from #:shemittah-app/dates
+  (:import-from #:septennial-app/dates
                 #:weekday)
-  (:import-from #:shemittah/visualization/labels
+  (:import-from #:septennial/visualization/labels
                 #:gregorian-label)
-  (:import-from #:shemittah-app/places
+  (:import-from #:septennial-app/places
                 #:place-city
                 #:place-country
                 #:place-israel-p
@@ -30,7 +30,7 @@
            #:day-havdalah
            #:observance-times))
 
-(in-package #:shemittah-app/times)
+(in-package #:septennial-app/times)
 
 (defvar *times* (make-hash-table :test 'equal)
   "(COUNTRY CITY KIND ABSOLUTE) -> what the function of KIND gave.")

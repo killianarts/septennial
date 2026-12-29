@@ -4,12 +4,12 @@
 ;;;; from data/tishri83.html, with the summaries of data/bimodal.html.
 ;;;; Do not edit by hand.
 
-(uiop:define-package #:shemittah/readings-data
+(uiop:define-package #:septennial/readings-data
   (:use #:cl)
   (:export #:*shemittah-seder-table*
            #:*shemittah-occurrences*))
 
-(in-package #:shemittah/readings-data)
+(in-package #:septennial/readings-data)
 
 (defparameter *shemittah-seder-table*
   #(

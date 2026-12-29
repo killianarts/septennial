@@ -9,7 +9,7 @@
 ;;;; covers 28 Elul 5782 through 6 Tishri 5790.  Lookup is by the Saturday
 ;;;; on or after the given date.
 
-(uiop:define-package #:shemittah/readings
+(uiop:define-package #:septennial/readings
   (:use #:cl)
   (:import-from #:calendar/utils
                 #:extract-day
@@ -18,7 +18,7 @@
                 #:kday-on-or-before)
   (:import-from #:calendar/gregorian
                 #:absolute-from-gregorian)
-  (:import-from #:shemittah/readings-data
+  (:import-from #:septennial/readings-data
                 #:*shemittah-occurrences*
                 #:*shemittah-seder-table*)
   (:import-from #:calendar/hebrew
@@ -48,7 +48,7 @@
            #:shemittah-shabbat
            #:*shemittah-seder-table*))
 
-(in-package #:shemittah/readings)
+(in-package #:septennial/readings)
 
 (defstruct (torah-reading (:conc-name %torah-reading-))
   "One leining on a dated day of the shemittah cycle."

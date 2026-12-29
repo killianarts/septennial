@@ -13,7 +13,7 @@
 ;;;; seder but changes the haftarah -- Shuvah, HaGadol, Chazon, Nachamu --
 ;;;; adds the haftarah, starred, to that seder's Prophets.
 
-(uiop:define-package #:shemittah/visualization/chart
+(uiop:define-package #:septennial/visualization/chart
   (:use #:cl)
   (:import-from #:almighty-html
                 #:</>)
@@ -23,15 +23,15 @@
                 #:extract-year)
   (:import-from #:calendar/hebrew
                 #:hebrew-month-name)
-  (:import-from #:shemittah/readings
+  (:import-from #:septennial/readings
                 #:shemittah-seder)
-  (:import-from #:shemittah/festivals
+  (:import-from #:septennial/festivals
                 #:festival-maftir
                 #:festival-prophets
                 #:festival-psalms
                 #:festival-reading
                 #:occasion-haftarah)
-  (:import-from #:shemittah/chart
+  (:import-from #:septennial/chart
                 #:*reference-cycle*
                 #:chart-next-start
                 #:chart-opening
@@ -42,16 +42,16 @@
                 #:chart-slot-occasions
                 #:chart-slot-sedarim
                 #:chart-start-year)
-  (:import-from #:shemittah/visualization/static
+  (:import-from #:septennial/visualization/static
                 #:*chart-css*)
-  (:import-from #:shemittah/visualization/page
+  (:import-from #:septennial/visualization/page
                 #:page
                 #:cycle-name
                 #:write-html)
   (:export #:format-chart-html
            #:write-chart-html))
 
-(in-package #:shemittah/visualization/chart)
+(in-package #:septennial/visualization/chart)
 
 (defun lines (&rest parts)
   "PARTS, one to a line: each but the last followed by a <br>."

@@ -6,7 +6,7 @@
 ;;;; linked to, as #d and its absolute date, which the calendar overview
 ;;;; does.
 
-(uiop:define-package #:shemittah/visualization/calendar
+(uiop:define-package #:septennial/visualization/calendar
   (:use #:cl)
   (:import-from #:almighty-html
                 #:</>
@@ -20,30 +20,30 @@
                 #:absolute-from-hebrew
                 #:hebrew-from-absolute
                 #:last-day-of-hebrew-month)
-  (:import-from #:shemittah/readings
+  (:import-from #:septennial/readings
                 #:shemittah-seder)
-  (:import-from #:shemittah/chart
+  (:import-from #:septennial/chart
                 #:round-start)
-  (:import-from #:shemittah/visualization/entries
+  (:import-from #:septennial/visualization/entries
                 #:entry-kind
                 #:timeline-entry-absolute
                 #:timeline-entry-cycle
                 #:timeline-entry-festivals
                 #:timeline-entry-sedarim)
-  (:import-from #:shemittah/visualization/labels
+  (:import-from #:septennial/visualization/labels
                 #:*gregorian-months*
                 #:gregorian-span
                 #:hebrew-months
                 #:month-name
                 #:year-label)
-  (:import-from #:shemittah/visualization/timeline
+  (:import-from #:septennial/visualization/timeline
                 #:entry-data
                 #:entry-label
                 #:entry-tags
                 #:year-bar)
   (:export #:calendar-layout))
 
-(in-package #:shemittah/visualization/calendar)
+(in-package #:septennial/visualization/calendar)
 
 (defparameter *calendar-weekdays*
   '(("Sun" . "Sun") ("Mon" . "Mon") ("Tue" . "Tue") ("Wed" . "Wed")

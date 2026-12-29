@@ -16,8 +16,8 @@
 ;;;;   calendar/solar        sunrise, sunset, candle lighting
 ;;;;   calendar/rest-days    festivals, rest days, candles and havdalah
 ;;;;
-;;;; The shemittah Torah cycle is a system of its own, SHEMITTAH, with its
-;;;; own facade; see src/shemittah/package.lisp.
+;;;; The shemittah Torah cycle is a system of its own, SEPTENNIAL, with its
+;;;; own facade; see src/septennial/package.lisp.
 ;;;;
 ;;;; This package re-exports all of them, so CALENDAR alone is enough for
 ;;;; callers that want the whole system.  It must be loaded last: :REEXPORT

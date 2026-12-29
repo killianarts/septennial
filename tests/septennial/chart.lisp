@@ -1,10 +1,10 @@
-;;;; chart.lisp --- Tests for shemittah/chart and shemittah/festivals.
+;;;; chart.lisp --- Tests for septennial/chart and septennial/festivals.
 ;;;;
 ;;;; The author's chart for 5783-5789 is the oracle: the festival rule and
 ;;;; the placement have to give it back.  Other cycles have no oracle, so
 ;;;; they are held to the rules the author stated instead.
 
-(defpackage #:shemittah/chart-tests
+(defpackage #:septennial/chart-tests
   (:use #:cl)
   (:import-from #:fiveam
                 #:def-suite
@@ -13,7 +13,7 @@
                 #:test)
   (:import-from #:calendar
                 #:absolute-from-hebrew)
-  (:import-from #:shemittah
+  (:import-from #:septennial
                 #:*reference-cycle*
                 #:chart-round-slots
                 #:chart-rounds
@@ -32,15 +32,15 @@
                 #:shemittah-chart
                 #:shemittah-reading
                 #:torah-reading-seder)
-  (:import-from #:shemittah/visualization
+  (:import-from #:septennial/visualization
                 #:format-chart-html))
 
-(in-package #:shemittah/chart-tests)
+(in-package #:septennial/chart-tests)
 
-(def-suite :shemittah/chart
+(def-suite :septennial/chart
   :description "The reading chart, for the author's cycle and others.")
 
-(in-suite :shemittah/chart)
+(in-suite :septennial/chart)
 
 (defun heb (month day year) (absolute-from-hebrew (list month day year)))
 
@@ -150,9 +150,9 @@ read on 16 Adar II, a month and a day before its place in the chart."
     (let ((chart (shemittah-chart year)))
       (loop for round from 1 to 2
             do (loop for n from 2 to 174
-                     for drift = (abs (- (shemittah/chart::round-position
+                     for drift = (abs (- (septennial/chart::round-position
                                           (chart-seder-date chart round n) year round)
-                                         (aref (shemittah/chart::reference-targets round) n)))
+                                         (aref (septennial/chart::reference-targets round) n)))
                      do (is (<= drift 1.1)
                             "~d round ~d seder ~d drifts ~,2f months" year round n drift))))))
 
@@ -236,7 +236,7 @@ chart needs no other for the special readings."
   "Each festival FESTIVAL-SHABBAT can name finds its lectionary occasions,
 each with a Torah portion and a haftarah -- except Hoshana Rabbah, which
 never falls on Shabbat and which the lectionary gives no haftarah."
-  (dolist (mapping shemittah:*festival-lectionary-occasions*)
+  (dolist (mapping septennial:*festival-lectionary-occasions*)
     (destructuring-bind (name &rest occasions) mapping
       (let ((entries (festival-lectionary name)))
         (is (= (length occasions) (length entries)) "~a: ~a" name occasions)

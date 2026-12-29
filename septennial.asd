@@ -1,4 +1,4 @@
-(defsystem "shemittah"
+(defsystem "septennial"
   :version "0.1.0"
   :author "Micah Jonah Killian"
   :license "Public domain"
@@ -7,7 +7,7 @@
 dated chart, the festival lectionary, the chart laid onto any cycle, and
 each Shabbat's candles, readings and havdalah."
   :depends-on ("calendar" "almighty-toki")
-  :pathname "src/shemittah/"
+  :pathname "src/septennial/"
   :serial t
   :components ((:file "readings-data")
                (:file "readings")
@@ -17,16 +17,16 @@ each Shabbat's candles, readings and havdalah."
                (:file "shabbat")
                ;; Last: it re-exports the packages above.
                (:file "package"))
-  :in-order-to ((test-op (test-op "shemittah/tests"))))
+  :in-order-to ((test-op (test-op "septennial/tests"))))
 
-(defsystem "shemittah/visualization"
+(defsystem "septennial/visualization"
   :version "0.1.0"
   :author "Micah Jonah Killian"
   :license "Public domain"
   :description
   "HTML pages of the septennial cycle: the chart, the timelines, the
 calendar, and overviews comparing any number of cycles."
-  :depends-on ("shemittah" "almighty-html")
+  :depends-on ("septennial" "almighty-html")
   :pathname "src/visualization/"
   :serial t
   :components ((:module "assets"
@@ -53,9 +53,9 @@ calendar, and overviews comparing any number of cycles."
                ;; Last: it re-exports from the files above.
                (:file "package")))
 
-(defsystem "shemittah/tests"
-  :depends-on ("shemittah" "shemittah/visualization" "fiveam")
-  :pathname "tests/shemittah/"
+(defsystem "septennial/tests"
+  :depends-on ("septennial" "septennial/visualization" "fiveam")
+  :pathname "tests/septennial/"
   :serial t
   :components ((:file "package")
                (:file "readings")
@@ -65,9 +65,9 @@ calendar, and overviews comparing any number of cycles."
                (:file "limits"))
   :perform (test-op (op c)
              (progn
-               (symbol-call :fiveam :run! :shemittah/package)
-               (symbol-call :fiveam :run! :shemittah/readings)
-               (symbol-call :fiveam :run! :shemittah/shabbat)
-               (symbol-call :fiveam :run! :shemittah/chart)
-               (symbol-call :fiveam :run! :shemittah/visualization)
-               (symbol-call :fiveam :run! :shemittah/limits))))
+               (symbol-call :fiveam :run! :septennial/package)
+               (symbol-call :fiveam :run! :septennial/readings)
+               (symbol-call :fiveam :run! :septennial/shabbat)
+               (symbol-call :fiveam :run! :septennial/chart)
+               (symbol-call :fiveam :run! :septennial/visualization)
+               (symbol-call :fiveam :run! :septennial/limits))))

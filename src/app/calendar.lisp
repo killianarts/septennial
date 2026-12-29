@@ -7,7 +7,7 @@
 ;;;; the year is a leap year, and Adar I and Adar II are marked wherever they
 ;;;; show, so the thirteenth month is hard to miss.
 
-(uiop:define-package #:shemittah-app/calendar
+(uiop:define-package #:septennial-app/calendar
   (:use #:cl)
   (:local-nicknames (#:bolt #:almighty-bolt))
   (:import-from #:calendar/utils
@@ -24,15 +24,15 @@
                 #:hebrew-leap-year
                 #:hebrew-month-name
                 #:last-day-of-hebrew-month)
-  (:import-from #:shemittah/visualization/entries
+  (:import-from #:septennial/visualization/entries
                 #:entry-kind
                 #:timeline-entry-festivals
                 #:timeline-entry-sedarim)
-  (:import-from #:shemittah/visualization/labels
+  (:import-from #:septennial/visualization/labels
                 #:hebrew-months)
-  (:import-from #:shemittah-app/days
+  (:import-from #:septennial-app/days
                 #:reading-day-on)
-  (:import-from #:shemittah-app/times
+  (:import-from #:septennial-app/times
                 #:day-havdalah
                 #:evening-candles)
   (:export #:dark-theme-p
@@ -42,7 +42,7 @@
            #:view-for
            #:calendar-view))
 
-(in-package #:shemittah-app/calendar)
+(in-package #:septennial-app/calendar)
 
 (defun dark-theme-p ()
   "True when the current theme has a dark background."
