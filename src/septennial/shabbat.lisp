@@ -13,7 +13,7 @@
 ;;;; defines them; SHABBAT is the common special case, and reports the
 ;;;; run's times rather than the bare Saturday's.
 
-(uiop:define-package #:septennial/shabbat
+(defpackage #:septennial/shabbat
   (:use #:cl)
   (:import-from #:calendar/utils
                 #:extract-day

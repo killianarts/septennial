@@ -18,7 +18,7 @@
 ;;;; As a program:
 ;;;;   sbcl --load scripts/readings-app.lisp
 
-(uiop:define-package #:septennial-app
+(defpackage #:septennial-app
   (:use #:cl)
   (:local-nicknames (#:bolt #:almighty-bolt))
   (:import-from #:septennial/readings

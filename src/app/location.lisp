@@ -4,7 +4,7 @@
 ;;;; of the countries (letters typed in it go to the country they begin), and
 ;;;; a list of the chosen country's cities, which opens on the chosen one.
 
-(uiop:define-package #:septennial-app/location
+(defpackage #:septennial-app/location
   (:use #:cl)
   (:local-nicknames (#:bolt #:almighty-bolt))
   (:import-from #:septennial-app/places

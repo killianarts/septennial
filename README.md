@@ -42,25 +42,7 @@ install SBCL and git with your package manager. On Windows, see
 brew install sbcl git
 ```
 
-**2. Install a newer ASDF.** The project needs ASDF 3.3.4 or later, and
-Homebrew's SBCL comes with 3.3.1.
-
-```sh
-mkdir -p ~/common-lisp
-curl -L -o ~/common-lisp/asdf.lisp https://asdf.common-lisp.dev/archives/asdf.lisp
-```
-
-Then add these lines to `~/.sbclrc`:
-
-```lisp
-(require :asdf)
-(load (merge-pathnames "common-lisp/asdf.lisp" (user-homedir-pathname)))
-```
-
-SBCL now prints `WARNING: redefining …` lines when it starts. They're
-harmless.
-
-**3. Clone the project.** Run every command after this one from the
+**2. Clone the project.** Run every command after this one from the
 project root.
 
 ```sh
@@ -68,7 +50,7 @@ git clone https://github.com/killianarts/septennial.git
 cd septennial
 ```
 
-**4. Run the tests (optional).**
+**3. Run the tests (optional).**
 
 ```sh
 sbcl --non-interactive --load scripts/test.lisp
@@ -76,7 +58,7 @@ sbcl --non-interactive --load scripts/test.lisp
 
 Every suite should report `Fail: 0`. Skipped checks are known limits.
 
-**5. Generate the charts.**
+**4. Generate the charts.**
 
 ```sh
 sbcl --non-interactive --load scripts/write-pages.lisp
@@ -98,7 +80,7 @@ start `sbcl` and give it a year in that cycle:
 `scripts/registry.lisp` points ASDF at the project and `vendored/`, and
 nowhere else. Load it instead of using `vend repl`.
 
-**6. Open the desktop app (optional, SBCL 2.6+).**
+**5. Open the desktop app (optional, SBCL 2.6+).**
 
 ```sh
 sbcl --load scripts/readings-app.lisp
@@ -118,9 +100,21 @@ SBCL, or any SBCL REPL on Windows), start it in the project root:
 (septennial-app:open-readings)
 ```
 
+**6. Bundle the desktop app for macOS (optional).** With Xcode's command
+line tools installed:
+
+```sh
+sbcl --script scripts/bundle.lisp macos bundle.sexp
+```
+
+This writes `Septennial.app` and `Septennial-0.1.0.dmg` to
+`build/bundle/macos/`. Built with Homebrew's SBCL, the app runs only on a
+Mac like the one that built it. To give it to others, see
+[Bundling](vendored/almighty-bolt/docs/bundling.md#macos).
+
 ### Windows
 
-Run these in PowerShell. Only steps 1, 2 and 5 differ from the steps above.
+Run these in PowerShell. Only steps 1 and 4 differ from the steps above.
 
 **1. Install SBCL and git.** Get the SBCL installer (`.msi`) from
 [sbcl.org](https://www.sbcl.org/platform-table.html) and run it. Then
@@ -141,32 +135,10 @@ This setting applies to every repository on the machine. Run it before
 you clone. If you already cloned, delete the clones and clone again.
 Open a new PowerShell window so that `sbcl` and `git` are on your `PATH`.
 
-**2. Install a newer ASDF.** Write `curl.exe`, not `curl`. In Windows
-PowerShell, `curl` is another command.
-
-```powershell
-New-Item -ItemType Directory -Force "$HOME\common-lisp"
-curl.exe -L -o "$HOME\common-lisp\asdf.lisp" https://asdf.common-lisp.dev/archives/asdf.lisp
-```
-
-Then put the same two lines as above in `$HOME\.sbclrc`, which is
-`C:\Users\<you>\.sbclrc`:
-
-```powershell
-Set-Content "$HOME\.sbclrc" @'
-(require :asdf)
-(load (merge-pathnames "common-lisp/asdf.lisp" (user-homedir-pathname)))
-'@
-```
-
-This replaces any `.sbclrc` you already have. If you have one, add the
-two lines to it instead. If you set a `HOME` environment variable, SBCL
-looks in that folder instead of `C:\Users\<you>`.
-
-**3–4.** Same as above: run the same `git clone`, `cd` and `sbcl`
+**2–3.** Same as above: run the same `git clone`, `cd` and `sbcl`
 commands in PowerShell.
 
-**5. Generate the charts.** Same as above, but open the page with `start`:
+**4. Generate the charts.** Same as above, but open the page with `start`:
 
 ```powershell
 sbcl --non-interactive --load scripts/write-pages.lisp

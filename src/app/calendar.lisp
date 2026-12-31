@@ -7,7 +7,7 @@
 ;;;; the year is a leap year, and Adar I and Adar II are marked wherever they
 ;;;; show, so the thirteenth month is hard to miss.
 
-(uiop:define-package #:septennial-app/calendar
+(defpackage #:septennial-app/calendar
   (:use #:cl)
   (:local-nicknames (#:bolt #:almighty-bolt))
   (:import-from #:calendar/utils

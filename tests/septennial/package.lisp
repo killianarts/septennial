@@ -86,7 +86,8 @@ package, the facade's sub-packages, the data and the visualization's alike."
 
 (defun package-names (file prefix)
   "The package names in the top-level forms of FILE that begin PREFIX, a
-line at a time -- (uiop:define-package #:name or (in-package #:name."
+line at a time -- (uiop:define-package #:name, (defpackage #:name or
+(in-package #:name."
   (with-open-file (in file :external-format :utf-8)
     (loop for line = (read-line in nil)
           while line
@@ -98,7 +99,8 @@ line at a time -- (uiop:define-package #:name or (in-package #:name."
 facade defines one and enters none."
   (is (< 1 (length (source-files "septennial" "visualization"))))
   (dolist (file (source-files "septennial" "visualization"))
-    (let ((defined (package-names file "(uiop:define-package"))
+    (let ((defined (append (package-names file "(uiop:define-package")
+                           (package-names file "(defpackage")))
           (entered (package-names file "(in-package")))
       (is (= 1 (length defined))
           "~a defines ~d packages: ~s" (file-namestring file) (length defined) defined)

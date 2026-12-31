@@ -6,7 +6,7 @@
 ;;;; prints the times on the place's own clock.  In Israel a festival is
 ;;;; kept one day, so the place decides that too.
 
-(uiop:define-package #:septennial-app/times
+(defpackage #:septennial-app/times
   (:use #:cl)
   (:import-from #:calendar/gregorian
                 #:gregorian-from-absolute)
@@ -31,6 +31,11 @@
            #:observance-times))
 
 (in-package #:septennial-app/times)
+
+;;; almighty-toki reads its zone files at the first zone asked for by name,
+;;; from the directory it was compiled in.  Ask for one as this loads, so that
+;;; a bundled app has every zone in its core and needs no source tree.
+(at:in-timezone (at:now) "Asia/Jerusalem")
 
 (defvar *times* (make-hash-table :test 'equal)
   "(COUNTRY CITY KIND ABSOLUTE) -> what the function of KIND gave.")

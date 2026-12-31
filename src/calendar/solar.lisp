@@ -21,7 +21,7 @@
 ;;;; this system.  LATITUDE is signed degrees, north positive;
 ;;;; LONGITUDE is signed degrees, east positive.
 
-(uiop:define-package #:calendar/solar
+(defpackage #:calendar/solar
   (:use #:cl)
   (:import-from #:calendar/utils
                 #:extract-day
