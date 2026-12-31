@@ -77,7 +77,7 @@
   :button-pressed "#f6c91f"
   :button-disabled "#1c398e"
   :extra '(;; Lines and words.
-           :line "#090f22" :rule "#fce04d" :secondary "#53eafd" :face-text "#162556"
+           :line "#090f22" :rule "#090f22" :secondary "#53eafd" :face-text "#162556"
            ;; Light and shade.
            :light "#ffffff" :light-disabled "#ffffff1a" :shade "#162556" :shade-warm "#733e0a"
            :well-shade "#090f22" :groove "#162556ab" :groove-lit "#ffffffcc"
@@ -139,7 +139,7 @@
   :button-pressed "#c7ccd6"
   :button-disabled "#3b3f49"
   :extra '(;; Lines and words.
-           :line "#000000" :rule "#d7dce6" :secondary "#f7fafe" :face-text "#f7fafe"
+           :line "#000000" :line-disabled "#121318" :rule "#000000" :secondary "#f7fafe" :face-text "#f7fafe"
            ;; Light and shade.
            :light "#ffffff" :shade "#000000" :well-shade "#000000"
            :groove "#000000ab" :groove-lit "#ffffff33"

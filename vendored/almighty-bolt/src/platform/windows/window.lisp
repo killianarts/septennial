@@ -4,7 +4,8 @@
                     (#:menu #:almighty-bolt/platform/windows/menu)
                     (#:ime #:almighty-bolt/platform/windows/ime)
                     (#:clock #:almighty-bolt/clock)
-                    (#:event #:almighty-bolt/event))
+                    (#:event #:almighty-bolt/event)
+                    (#:identity #:almighty-bolt/identity))
   (:export #:window
            #:make-window
            #:window-hwnd
@@ -13,6 +14,7 @@
            #:set-window-cursor
            #:set-window-menus
            #:follow-text-input
+           #:end-composition
            #:window-appearance
            #:system-appearance
            #:show-window
@@ -25,6 +27,8 @@
 (cffi:use-foreign-library advapi32)
 (cffi:define-foreign-library dwmapi (:windows "dwmapi.dll"))
 (cffi:use-foreign-library dwmapi)
+(cffi:define-foreign-library shell32 (:windows "shell32.dll"))
+(cffi:use-foreign-library shell32)
 
 ;;; A Win32 window, and its messages turned into the library's events. The window's size is asked
 ;;; for in points and kept in pixels, which are points times its scale: its screen's dots per inch
@@ -50,6 +54,8 @@
   ;; the window has the thread's input context, which it has only while the app takes text.
   (composing nil)
   (input-method t)
+  ;; True while the input method is told to drop a composition (see END-COMPOSITION).
+  (dropping nil)
   ;; Called with WM_GETOBJECT's wparam and lparam, returns the message's result, or NIL to leave it to
   ;; Windows: how a screen reader is given what the window shows (src/platform/windows/uia.lisp).
   (get-object (constantly nil) :type function)
@@ -89,6 +95,17 @@
   "The window being made, which the messages Windows sends before CreateWindowExW returns are for.")
 
 (defvar *dpi-aware* nil "True once the process has asked to be given real pixels.")
+
+(defvar *told-app-id* nil "The app id the taskbar was told, if it was.")
+
+(defun tell-app-id ()
+  "Tell the taskbar which app this process is, if it has said (ALMIGHTY-BOLT:APP-ID), so that its
+windows are grouped with its pinned icon. It has to be said before the first window is made."
+  (let ((id (identity:app-id)))
+    (when (and id (not (equal id *told-app-id*)))
+      (win32:with-wide-string (wide id)
+        (cffi:foreign-funcall "SetCurrentProcessExplicitAppUserModelID" :pointer wide :int32))
+      (setf *told-app-id* id))))
 
 ;;; --- events ---
 
@@ -181,7 +198,10 @@ library names it, or NIL."
         ((= virtual-key win32:+vk-up+) event:+key-up+)
         ((= virtual-key win32:+vk-right+) event:+key-right+)
         ((= virtual-key win32:+vk-down+) event:+key-down+)
-        ((= virtual-key win32:+vk-delete+) event:+key-delete-forward+)))
+        ((= virtual-key win32:+vk-delete+) event:+key-delete-forward+)
+        ((= virtual-key win32:+vk-insert+) event:+key-insert+)
+        ((= virtual-key win32:+vk-apps+) event:+key-menu+)
+        ((= virtual-key win32:+vk-f10+) event:+key-f10+)))
 
 (defun typed-character (text)
   "The first character of TEXT if it is one a key puts into text, or NIL."
@@ -273,7 +293,7 @@ key. Control characters (Backspace, Return, Control-A's U+0001) are keys, not te
                                                           :text (string (code-char code)))))))))
 
 (defun place-candidates (window)
-  "Have the input method put its candidates by the caret, if the app takes text."
+  "Have the input method put its candidates where the app says the caret is, if it takes text."
   (multiple-value-bind (active x y width height) (funcall (window-text-input window))
     (when active
       (let ((scale (window-scale window)))
@@ -284,9 +304,10 @@ key. Control characters (Backspace, Return, Control-A's U+0001) are keys, not te
   "WM_IME_COMPOSITION, whose flags are LPARAM: what was committed, then what is being composed now,
 as the app's composition events, in that order (an input method commits a clause and goes on
 composing the next in one message). Committed text with no composition before it is text. Nothing of
-it is the app's while the app takes no text (see FOLLOW-TEXT-INPUT)."
+it is the app's while the app takes no text (see FOLLOW-TEXT-INPUT), or while the composition is being
+dropped (see END-COMPOSITION)."
   (multiple-value-bind (result text start length)
-      (if (window-input-method window)
+      (if (and (window-input-method window) (not (window-dropping window)))
           (ime:read-composition (window-hwnd window) lparam)
           (values nil nil 0 0))
     (when (and result (plusp (length result)))
@@ -309,7 +330,8 @@ it is the app's while the app takes no text (see FOLLOW-TEXT-INPUT)."
              (setf (window-composing window) nil)
              (deliver window (event:make-composition-event :timestamp (clock:now-ns) :kind :committed
                                                            :text "")))))
-    (place-candidates window)))
+    (unless (window-dropping window)
+      (place-candidates window))))
 
 (defun composition-ended (window)
   "WM_IME_ENDCOMPOSITION: a composition that was not committed was dropped (Escape, or it was
@@ -318,18 +340,26 @@ cancelled), and is over with nothing in it."
     (setf (window-composing window) nil)
     (deliver window (event:make-composition-event :timestamp (clock:now-ns) :kind :committed :text ""))))
 
+(defun end-composition (window)
+  "Have the input method drop what it is composing, if anything, with no event for it, as a Mac's is:
+the text widget it was composing in has let it go, and it is not to go on in another, or with none.
+An input method may commit instead (Microsoft's Japanese IME did, now and then), so nothing it says
+while it is told is the app's. It says it before the call returns, a commit too. Call on the windows'
+thread."
+  (when (window-composing window)
+    (setf (window-composing window) nil
+          (window-dropping window) t)
+    (unwind-protect (ime:cancel-composition (window-hwnd window))
+      (setf (window-dropping window) nil))))
+
 (defun follow-text-input (window)
   "After a frame: the window has the input method while the app takes text and not otherwise, and a
-composition's candidates follow the caret. When the app stops taking text, the input method is told
-to drop what it was composing, with no event for it, as a Mac's is, before it is taken away; and as
-an input method may commit instead (Microsoft's Japanese IME did, now and then, when told to drop
-it), nothing it says from then on is the app's. Call on the windows' thread."
+composition's candidates follow the caret. A composition is over by the time the app takes no text
+(the frame ends it, see END-COMPOSITION), and nothing the input method says from then on is the app's.
+Call on the windows' thread."
   (let ((active (and (funcall (window-text-input window)) t)))
     (unless (eq active (window-input-method window))
       (setf (window-input-method window) active)
-      (when (and (not active) (window-composing window))
-        (setf (window-composing window) nil)
-        (ime:cancel-composition (window-hwnd window)))
       (ime:allow-input-method (window-hwnd window) active))
     (when (window-composing window)
       (place-candidates window))))
@@ -563,6 +593,7 @@ is when the window is made). Call on the windows' thread."
   (unless *dpi-aware*
     (win32:set-process-dpi-aware)
     (setf *dpi-aware* t))
+  (tell-app-id)
   (win32:register-class "AlmightyBoltWindow" (cffi:callback window-procedure))
   (let* ((window (%make-window :event-handler (or event-handler (constantly nil))
                                :on-paint (or on-paint (constantly nil))

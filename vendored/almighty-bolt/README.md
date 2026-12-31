@@ -2,7 +2,7 @@
 
 An immediate-mode, GPU-accelerated native GUI library for Common Lisp. Interfaces are plain functions run top-to-bottom on demand — with zero CPU usage when idle, instant `C-c C-c` hot-reloading, and swappable design systems.
 
-**Status:** 0.5 — macOS (Apple silicon, Metal) and Windows 11 (ARM64 and x64, Direct3D 11 & DirectWrite). SBCL 2.6+ only. Linux (Wayland, OpenGL) is new since 0.5, and tested only on Ubuntu 26.04 on ARM64 in a virtual machine.
+**Status:** 0.6 — macOS (Apple silicon, Metal) and Windows 11 (ARM64 and x64, Direct3D 11 & DirectWrite), on SBCL 2.6+. Linux (Wayland, OpenGL) is new (tested on Ubuntu 26.04 VMs). Early iOS and Android shells run on ECL (tested in the iOS Simulator and Android emulator, not yet on physical devices).
 
 ![Widget gallery rendered in the :almighty design system](docs/images/gallery.png)
 *The built-in [Widget gallery](examples/gallery.lisp) running in the `:almighty` design system.*
@@ -33,13 +33,14 @@ The library draws nothing by itself: visual style comes from a [design system](#
 
 ## Features
 
-- **Immediate mode, idle at 0% CPU.** Interfaces are ordinary Lisp functions — no retained widget trees, observers, or signal graphs. Unlike typical immediate-mode toolkits, layout and drawing are skipped whenever nothing changes; animations request frames explicitly with `(bolt:ask-for-frame)`.
+- **Immediate mode, idle at 0% CPU.** Interfaces are ordinary Lisp functions — no retained widget trees, observers, or signal graphs. Unlike typical immediate-mode toolkits, layout and drawing are skipped whenever nothing changes; animate values smoothly with `bolt:spring` and `bolt:tween` (see [Numbers that move](docs/reference.md#numbers-that-move)), or request frames directly with `(bolt:ask-for-frame)`.
 - **Live hot-reloading.** Compiling your UI constructor updates every open window in place. `bolt:session-let` preserves app state, while widget IDs preserve carets, selections, scroll positions, and keyboard focus.
 - **Rich widget & container library.** Text, paragraphs, buttons, text fields, combo boxes, text areas, code views, sliders, segmented choices, tabs, trees, dropdowns, menu buttons, checkboxes, switches, spinners, list boxes, progress bars, images, dividers, spacers, scrims, and canvases — plus flexible layout containers (`row`, `column`, `grid`, `stack`, `scroll`, `lazy-list`, `split`, `dock`, `pressable`, `app-pane`), floating overlays (menus, popovers, dialogs, tooltips, toasts), and native Open/Save dialogs.
-- **Native rendering, text, IME & accessibility.** Direct GPU rendering via Metal, Direct3D 11 or OpenGL, native text shaping with full CJK/dead-key IME composition, Undo/Redo in text controls, native clipboard and file panels, and real screen-reader trees for VoiceOver (macOS), Narrator (Windows) and Orca (Linux).
+- **Native rendering, text, IME & accessibility.** Direct GPU rendering via Metal, Direct3D 11, or OpenGL; native text shaping with full CJK/dead-key IME composition; Undo/Redo in text controls; native clipboard and file panels; and real screen-reader trees for VoiceOver (macOS and iOS), Narrator (Windows), Orca (Linux), and TalkBack (Android).
+- **Touch & phones.** Touch scrolling and momentum, text-selection handles, pull-to-refresh, safe-area insets, system back navigation, and mobile navigation (`nav-stack`, `tab-bar`, `bottom-sheet`) that aim to feel native (and work with a mouse too). Early [iOS and Android shells](#phones-ios-and-android) run the same Lisp.
 - **Swappable design systems & live themes.** Choose from standalone design systems (Almighty, Aqua, Genera) or define your own. Recompiling `define-theme` updates open windows immediately, following system dark/light mode automatically.
-- **Visual Views & Studio.** Lay out interfaces visually as `define-view` files and wire them with `bolt:view` with compile-time verification. The GUI designer, Theme designer, live inspector, and Emacs/Sly bridge live in the separate [`almighty-bolt-studio`](https://github.com/killianarts/almighty-bolt-studio) repository.
-- **Custom 2D Canvas.** GPU-accelerated drawing (rects, rounded gradients, procedural fill patterns, soft shadows, dashed borders, text, images, 9-slice) with direct pointer/keyboard events, cached when unchanged.
+- **Declarative Views.** Define reusable layouts with `define-view` and wire behaviour with `bolt:view` with compile-time checking of widget IDs, kinds, and options (visual tooling lives in the separate [`almighty-bolt-studio`](https://github.com/killianarts/almighty-bolt-studio) project).
+- **Custom 2D Canvas.** GPU-accelerated drawing (rects, rounded gradients, procedural fill patterns, soft shadows, frosted glass, dashed borders, text, images, 9-slice) with direct pointer/keyboard events, cached when unchanged.
 - **Multi-window & resilient errors.** Open multiple coordinated windows (`open-window`), embed zoomed live apps inside panes (`app-pane`), and keep the last good frame with an error bar if a frame signals an error.
 - **Automation & MCP Server.** Programmatically drive live apps by semantic role/name/id (no sleeps or fragile pixel clicking) using the built-in `almighty-bolt/machine` package, or expose an opt-in `almighty-bolt/mcp` server so AI agents can inspect, interact with, and screenshot your app.
 
@@ -49,11 +50,11 @@ The library draws nothing by itself: visual style comes from a [design system](#
 
 - **macOS:** Apple silicon (or Mac with Metal support), SBCL 2.6+, and [`vend`](https://github.com/fosskers/vend) 0.4+ for fetching dependencies into `vendored/`.
 - **Windows:** Windows 11 (ARM64 or x64) and SBCL from sbcl.org (tested with 2.6.4 on ARM64 and 2.6.11 on x64). `vend` has not been tested on Windows yet; fetch `vendored/` on macOS or Linux and copy it over (replacing the `vendored/almighty-bolt-almighty` symlink with a real directory if present).
-- **Linux:** a Wayland session, SBCL 2.6+, and the system libraries listed in [On Linux](docs/reference.md#on-linux).
+- **Linux:** a Wayland session, SBCL 2.6+, `vend` 0.4+, and the system libraries listed in [On Linux](docs/reference.md#on-linux).
 
 ### Try it in 60 seconds
 
-**From the terminal (macOS):**
+**From the terminal (macOS / Linux):**
 
 ```sh
 git clone git@github.com:killianarts/almighty-bolt.git
@@ -76,7 +77,7 @@ make 7guis TASK=counter   # also try: temperature, flight, timer, crud, circles,
                         :title "Gallery" :width 960 :height 760)
 ```
 
-> **Note on macOS REPL threads:** On macOS, the window event loop must run on the main thread. `open-app` expects a threaded editor REPL like Sly (`C-u M-x sly` → `sbcl`) or SLIME; from a bare terminal `sbcl`, use `run-app` instead (the window owns the process until closed). On Windows, windows run on their own thread, so `open-app` works from any REPL.
+> **Note on REPL threads:** On macOS, the window event loop must run on the main thread, so `open-app` expects a threaded editor REPL like Sly (`C-u M-x sly` → `sbcl`) or SLIME; from a bare terminal `sbcl`, use `run-app` instead (the window owns the process until closed). On Windows and Linux, `open-app` works from any REPL, including a terminal `sbcl` (on GNOME, install `libdecor-0-plugin-1-cairo` for terminal-REPL title bars).
 
 **On Windows** (no `make`), run from the repository root:
 
@@ -163,10 +164,13 @@ Stateful widgets take your current value and return the updated value plus wheth
 | **Input & selection** | `button`, `text-field`, `combo-box`, `text-area`, `slider`, `choice`, `tabs`, `tree`, `menu-button`, `dropdown`, `checkbox`, `switch`, `list-box` |
 | **Layout** | `column`, `row`, `grid`, `stack`, `padding`, `sized`, `panel`, `center`, `stage`, `pressable` |
 | **Scrolling & workspaces** | `scroll`, `lazy-list`, `split`, `dock`, `app-pane`, `design-surface` |
-| **Overlays & system** | `context-menu`, `popover`, `dialog`, `scrim`, `toast`, `open-file-dialog`, `save-file-dialog` |
+| **Screens & sheets** | `nav-stack`, `tab-bar`, `bottom-sheet`, `safe-area` |
+| **Overlays & system** | `context-menu`, `popover`, `dialog`, `scrim`, `toast`, `open-file-dialog`, `save-file-dialog`, `open-photo-dialog`, `share-dialog`, `alert-dialog`, `date-dialog`, `web-sign-in-dialog` |
 | **Custom drawing** | `canvas` |
 
 For full signatures and options, either run the interactive [Widget gallery](examples/gallery.lisp) (which prints every callable lambda list right under each widget) or consult [Widgets](docs/reference.md#widgets) and [Containers](docs/reference.md#containers) in the reference.
+
+`share-dialog`, `alert-dialog`, `date-dialog`, and `web-sign-in-dialog` are mobile-only (returning `NIL` on desktop); `open-photo-dialog` falls back to the desktop Open panel filtered to images. See [Screens, tabs and sheets](docs/reference.md#screens-tabs-and-sheets) for mobile navigation.
 
 ### Design systems and themes
 
@@ -175,7 +179,7 @@ A design system supplies a widget **style** and one or more themes. Add any of t
 ![Four themes side by side: Almighty, Almighty Dark, Aqua, and Genera](docs/images/design-systems.png)
 *The same Preferences view rendered across Almighty, Almighty Dark, Aqua, and Genera without changing a line of UI code.*
 
-- [`almighty-bolt-almighty`](https://github.com/killianarts/almighty-bolt-almighty) — glossy, square controls in light, dark, and Almighty Lisp blue/yellow themes (default for examples and tools).
+- [`almighty-bolt-almighty`](https://github.com/killianarts/almighty-bolt-almighty) — glossy, square controls in light, dark, and Almighty Lisp blue/yellow themes (default for the examples).
 - [`almighty-bolt-aqua`](https://github.com/killianarts/almighty-bolt-aqua) — classic Mac OS X pinstripes and gel.
 - [`almighty-bolt-genera`](https://github.com/killianarts/almighty-bolt-genera) — Symbolics Lisp Machine windows.
 
@@ -189,11 +193,11 @@ The first design system loaded sets the default look; override it with `(bolt:se
   (bolt:button "Dive" :id :dive))
 ```
 
-Explore colours, typography, spacing, and WCAG contrast live in the Theme designer inside [`almighty-bolt-studio`](https://github.com/killianarts/almighty-bolt-studio) (`(almighty-bolt-studio/theme-designer:open-designer)`), or see [Themes](docs/reference.md#themes) and [Styles](docs/reference.md#styles).
+See [Themes](docs/reference.md#themes) and [Styles](docs/reference.md#styles) for all theme tokens, proportional spacing, and custom widget styles.
 
-### Views & the GUI designer
+### Views
 
-A **view** is a visual layout saved as a Lisp file (`(bolt:define-view login (:column :form (:gap 12) ...))`). Load it before your app code and wire behaviour to widgets by ID:
+A **view** is a declarative layout defined with `define-view` (`(bolt:define-view login (:column :form (:gap 12) ...))`). Load it before your app code and wire behaviour to widgets by ID:
 
 ```lisp
 (bolt:session-let ((name "") (password ""))
@@ -205,15 +209,45 @@ A **view** is a visual layout saved as a Lisp file (`(bolt:define-view login (:c
               :on-press (sign-in name password)))))
 ```
 
-Mismatched IDs, widget kinds, or options are caught at compile time, and saving a view in the GUI designer (in [`almighty-bolt-studio`](https://github.com/killianarts/almighty-bolt-studio)) updates open windows immediately without recompiling your app code. See [Views](docs/reference.md#views) and [`examples/sign-in/`](examples/sign-in/).
+Mismatched IDs, widget kinds, or options are caught at compile time, and redefining a view updates open windows immediately without recompiling your app code. See [Views](docs/reference.md#views) and [`examples/sign-in/`](examples/sign-in/).
 
 ### Canvas
 
 `bolt:canvas` provides a GPU-accelerated 2D drawing surface and returns pointer/keyboard events oldest first. Drawing calls are cached when unchanged. See the 7GUIs [Cells](examples/7guis/cells/app.lisp) and [Circles](examples/7guis/circles/app.lisp) apps, the IME text [editor](bench/stress/editor/app.lisp), and [Canvas](docs/reference.md#canvas).
 
+### Phones (iOS and Android)
+
+The same Lisp runs on iOS 15+ and Android 12+ (arm64) via ECL 26.5.5 (early: tested in the iOS Simulator and Android emulator, not yet on physical devices). Register an app by name:
+
+```lisp
+(almighty-bolt/mobile/c-api:register-app "counter" 'make-counter)
+```
+
+Build on an Apple silicon Mac with `ecl-26.5.5.tgz` in `DIR/downloads/ecl/`. iOS requires Xcode; Android requires the Android SDK, NDK, Gradle, and HarfBuzz/FreeType sources.
+
+```sh
+native/build-ecl.sh DIR host        # then: ios-sim, or android (with ANDROID_NDK_HOME set)
+ECL=DIR/ecl-host/bin/ecl ECL_IOS_SIM=DIR/ecl-ios-sim native/ios/build.sh simulator
+native/android/build.sh             # reads ECL, ECL_ANDROID, ANDROID_HOME, ANDROID_NDK_HOME, HARFBUZZ_SRC, FREETYPE_SRC
+native/push.sh ios examples/counter.lisp   # pushes new source into a running development build
+```
+
+Set `BOLT_SYSTEM` to package your own system instead of the sample app. See [Phones and touch](docs/reference.md#phones-and-touch) for script environment variables and live-reload launch flags.
+
+### Shipping an app
+
+A `bundle.sexp` describes an app once. The bundler makes it into a macOS `.app` in a `.dmg`, a Windows program with an installer, a Linux Flatpak, an iOS archive, or an Android `.aab` and `.apk`, each built on the system that can build it:
+
+```sh
+sbcl --script scripts/bundle.lisp macos path/to/bundle.sexp   # or windows, linux, ios, android
+sbcl --script scripts/assistant.lisp path/to/bundle.sexp      # the same, in a window
+```
+
+See [Bundling](docs/bundling.md) for what each needs, signing, and the GitHub Actions workflow it can write.
+
 ### Automation & MCP server
 
-Every widget emits a **semantic tree** (role, label, value, bounds, state) used by VoiceOver, Narrator, Orca, tests, and agents:
+Every widget emits a **semantic tree** (role, label, value, bounds, state) used by VoiceOver, Narrator, Orca, TalkBack, tests, and agents:
 
 - **`almighty-bolt/machine`** (built into the `almighty-bolt` system) drives an open window deterministically from Lisp with no sleeps:
 
@@ -245,7 +279,7 @@ Anything on your machine that can reach that port can operate the app, so leave 
 | Visual views (`define-view`) & custom theme (`:flight-manual`) | [`examples/sign-in/`](examples/sign-in/) | `(asdf:load-system "almighty-bolt-examples/sign-in")` then `(bolt:open-app 'almighty-bolt-examples/sign-in:make-login)` |
 | Classic 7GUIs tasks (incl. `canvas` Cells & Circles) | [`examples/7guis/`](examples/7guis/) | `make 7guis TASK=cells` (or `counter`, `temperature`, `flight`, `timer`, `crud`, `circles`) |
 | Stress apps (dashboard, 1M-row list, IME editor) | [`bench/stress/`](bench/stress/) | `make 7guis TASK=rows` (or `dashboard`, `editor`) |
-| Studio workspace (Designers, Inspector, Emacs bridge) | [`almighty-bolt-studio`](https://github.com/killianarts/almighty-bolt-studio) | Separate repository; see its README |
+| Companion studio (GUI & theme designers, live inspector, Emacs/Sly bridge) | [`almighty-bolt-studio`](https://github.com/killianarts/almighty-bolt-studio) | Separate repository; see its README |
 
 ## Documentation, testing & roadmap
 
@@ -253,13 +287,15 @@ Anything on your machine that can reach that port can operate the app, so leave 
 |---|---|
 | [docs/getting-started.md](docs/getting-started.md) | Step-by-step tutorial with Emacs/Sly, hot reload, `:id`s, `run-app`, and MCP |
 | [docs/reference.md](docs/reference.md) | Complete API reference for widgets, containers, themes, styles, views, canvas, windows, and MCP |
-| [docs/roadmap.md](docs/roadmap.md) | Planned features (Linux, additional widgets, effects, caching, web view, Coalton) |
+| [docs/roadmap.md](docs/roadmap.md) | Planned features (additional widgets, effects, caching, web view, X11, Coalton) |
 | [docs/releases/](docs/releases/) | Release notes for each version |
 | [CLAUDE.md](CLAUDE.md) | Repository conventions and development workflow |
 
 ```sh
-make test    # compiles cleanly with no warnings and runs headless integration/E2E tests
-make smoke   # opens live windows: REPL, hot reload, run-app, multi-window, accessibility
+make test         # compiles cleanly with no warnings and runs SBCL headless integration/E2E tests
+make test-ecl     # runs the platform-independent core tests on ECL
+make test-mobile  # builds the ECL static library and verifies the C mobile interface against SBCL
+make smoke        # macOS live-window checks (use examples/linux-smoke.lisp on Linux, examples/win32-smoke.lisp on Windows)
 ```
 
 almighty-bolt is released under the [MIT license](LICENSE).

@@ -1,0 +1,24 @@
+create probe 360 240 2
+frame
+dump
+insets 47 10 34 20 0
+frame
+dump
+insets 0 0 0 0 0
+frame
+tap Buzz
+frame
+tap Choose
+frame
+takes-back
+chosen /tmp/notes/café.md
+frame
+dump
+takes-back
+back
+frame
+dump
+frame
+takes-back
+lifecycle memory-warning
+frame

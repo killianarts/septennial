@@ -17,26 +17,26 @@
                     (#:style #:almighty-bolt/ui/style)
                     (#:host #:almighty-bolt/host)
                     ;; The tests that read what VoiceOver reads, press keys through AppKit or draw
-                    ;; with Metal are the Mac's (#+darwin); the rest run on every platform.
-                    #+darwin (#:macos-host #:almighty-bolt/platform/macos/host)
-                    #+darwin (#:device #:almighty-bolt/render/metal/device)
-                    #+darwin (#:target #:almighty-bolt/render/metal/target)
-                    #+darwin (#:renderer #:almighty-bolt/render/metal/renderer)
-                    #+darwin (#:atlas #:almighty-bolt/render/metal/glyph-atlas)
-                    #+darwin (#:image-atlas #:almighty-bolt/render/metal/image-atlas)
-                    #+darwin (#:objc #:almighty-bolt/platform/macos/objc)
-                    #+darwin (#:window #:almighty-bolt/platform/macos/window)
-                    #+darwin (#:view #:almighty-bolt/platform/macos/view)
-                    #+darwin (#:a11y #:almighty-bolt/platform/macos/accessibility)
+                    ;; with Metal are the Mac's (#+(and darwin sbcl)); the rest run on every platform.
+                    #+(and darwin sbcl) (#:macos-host #:almighty-bolt/platform/macos/host)
+                    #+(and darwin sbcl) (#:device #:almighty-bolt/render/metal/device)
+                    #+(and darwin sbcl) (#:target #:almighty-bolt/render/metal/target)
+                    #+(and darwin sbcl) (#:renderer #:almighty-bolt/render/metal/renderer)
+                    #+(and darwin sbcl) (#:atlas #:almighty-bolt/render/metal/glyph-atlas)
+                    #+(and darwin sbcl) (#:image-atlas #:almighty-bolt/render/metal/image-atlas)
+                    #+(and darwin sbcl) (#:objc #:almighty-bolt/platform/macos/objc)
+                    #+(and darwin sbcl) (#:window #:almighty-bolt/platform/macos/window)
+                    #+(and darwin sbcl) (#:view #:almighty-bolt/platform/macos/view)
+                    #+(and darwin sbcl) (#:a11y #:almighty-bolt/platform/macos/accessibility)
                     ;; A Linux host draws with no window, so the tests that draw through a host run
-                    ;; there too (#+(or darwin linux)).
-                    #+linux (#:linux-host #:almighty-bolt/platform/linux/host)
-                    #+linux (#:device #:almighty-bolt/render/gl/device)
-                    #+linux (#:renderer #:almighty-bolt/render/gl/renderer)
-                    #+linux (#:atlas #:almighty-bolt/render/gl/glyph-atlas)
-                    #+linux (#:image-atlas #:almighty-bolt/render/gl/image-atlas)
-                    #+linux (#:atspi #:almighty-bolt/platform/linux/atspi)
-                    #+linux (#:dbus #:almighty-bolt/platform/linux/dbus)
+                    ;; there too (#+(and sbcl (or darwin linux))).
+                    #+(and linux sbcl) (#:linux-host #:almighty-bolt/platform/linux/host)
+                    #+(and linux sbcl) (#:device #:almighty-bolt/render/gl/device)
+                    #+(and linux sbcl) (#:renderer #:almighty-bolt/render/gl/renderer)
+                    #+(and linux sbcl) (#:atlas #:almighty-bolt/render/gl/glyph-atlas)
+                    #+(and linux sbcl) (#:image-atlas #:almighty-bolt/render/gl/image-atlas)
+                    #+(and linux sbcl) (#:atspi #:almighty-bolt/platform/linux/atspi)
+                    #+(and linux sbcl) (#:dbus #:almighty-bolt/platform/linux/dbus)
                     #+win32 (#:uia #:almighty-bolt/platform/windows/uia)
                     #+win32 (#:com #:almighty-bolt/platform/windows/com)
                     (#:screen-reader #:almighty-bolt/screen-reader)))
@@ -50,19 +50,19 @@
 
 ;;; --- what a test that draws through a host needs of the platform ---
 
-#+(or darwin linux)
+#+(and sbcl (or darwin linux))
 (defmacro with-drawing (&body body)
   "Run BODY as the platform's drawing code is called: on macOS with the floating-point traps masked
 and in an autorelease pool."
-  #+darwin `(objc:with-masked-float-traps (objc:with-autorelease-pool ,@body))
-  #+linux `(progn ,@body))
+  #+(and darwin sbcl) `(objc:with-masked-float-traps (objc:with-autorelease-pool ,@body))
+  #+(and linux sbcl) `(progn ,@body))
 
-#+(or darwin linux)
+#+(and sbcl (or darwin linux))
 (defun make-drawing-host (&rest arguments)
   "A host with no window, on the default device, given the platform's MAKE-HOST's keyword ARGUMENTS."
-  (apply #+darwin #'macos-host:make-host #+linux #'linux-host:make-host
+  (apply #+(and darwin sbcl) #'macos-host:make-host #+(and linux sbcl) #'linux-host:make-host
          (make-instance 'core:app-instance) (device:default-device)
-         (append #+darwin (list target:+pixel-format-bgra8-unorm+) arguments)))
+         (append #+(and darwin sbcl) (list target:+pixel-format-bgra8-unorm+) arguments)))
 
 (define-test the-counter-shows-its-count-and-counts-clicks ()
   (let ((screen (show 'counter:make-counter)))
@@ -479,7 +479,7 @@ its presses, a label outside the area, and what was chosen last."
           (assert-eq nil (menu-of screen))
           (assert-equal "Pressed 0" (s:node-name (node-of screen :press))))))))
 
-#+darwin                                ; elsewhere a press with Control down is a press
+#+(and darwin sbcl)                                ; elsewhere a press with Control down is a press
 
 (define-test a-control-press-on-a-button-in-the-area-opens-the-menu-and-does-not-press-it ()
   (let ((screen (show 'make-actions)))
@@ -1038,7 +1038,8 @@ at the start, and a button under where the popovers' catchers are that counts it
   '(label paragraph button menu-button text-field combo-box text-area slider choice dropdown checkbox
     switch spinner list-box progress canvas scrim spacer divider row column stack padding sized panel center grid
     pressable scroll lazy-list context-menu popover dialog toast open-file-dialog save-file-dialog
-    image code-view))
+    open-photo-dialog share-dialog alert-dialog date-dialog web-sign-in-dialog
+    image code-view nav-stack tab-bar bottom-sheet))
 
 (defun call-of (operator)
   "How OPERATOR is called, as the gallery writes it: its lambda list, without the defaults that only
@@ -1050,7 +1051,7 @@ mean nothing was given (the id that is required, and a pressable that is not a t
                                (string= (first (second parameter)) "REQUIRED-ID"))))
                  (first parameter)
                  parameter)))
-    (let* ((list (sb-introspect:function-lambda-list (or (macro-function operator) (fdefinition operator))))
+    (let* ((list (#+sbcl sb-introspect:function-lambda-list #+ecl ext:function-lambda-list (or (macro-function operator) (fdefinition operator))))
            (list (if (consp (first list))
                      (cons (mapcar #'tidy (first list)) (rest list))
                      (mapcar #'tidy list)))
@@ -1820,7 +1821,7 @@ says the line its caret is on, and Mark marks its third line as an error, which 
   ;; The texts that it was asked to have read out, newest first.
   (spoken '()))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun call-with-reader (screen function)
   "Call FUNCTION with a reader of SCREEN, whose bridge says that a screen reader is running and
@@ -1873,12 +1874,12 @@ notes what it is asked to post. After each frame the reader's bridge is told, as
           (setf (screen-after-draw screen) nil)
           (screen-reader:release-bridge bridge))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defmacro with-reader ((reader screen) &body body)
   `(call-with-reader ,screen (lambda (,reader) ,@body)))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun ns-list (array)
   (if (zerop array)
@@ -1886,7 +1887,7 @@ notes what it is asked to post. After each frame the reader's bridge is told, as
       (loop :for index :below (objc:msg-send :ulong array "count")
             :collect (objc:msg-send :id array "objectAtIndex:" (:ulong index)))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun ns-value (object)
   "What an NSString (a Lisp string) or an NSNumber (a double) holds, or NIL for nothing."
@@ -1897,13 +1898,13 @@ notes what it is asked to post. After each frame the reader's bridge is told, as
          (objc:msg-send :double object "doubleValue"))
         (t :something-else)))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun elements (reader)
   "What the view says its accessibility children are."
   (ns-list (objc:msg-send :id (reader-view reader) "accessibilityChildren")))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun element-named (reader id)
   "The child of the view with the accessibility identifier of ID (an id of the app)."
@@ -1913,7 +1914,7 @@ notes what it is asked to post. After each frame the reader's bridge is told, as
                  (ns-value (objc:msg-send :id element "accessibilityIdentifier")))
           :test #'equal)))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun says (element what)
   (ns-value (objc:msg-send :id element (ecase what
@@ -1922,12 +1923,12 @@ notes what it is asked to post. After each frame the reader's bridge is told, as
                                          (:value "accessibilityValue")
                                          (:help "accessibilityHelp")))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun enabled-p (element)
   (objc:msg-send :bool element "isAccessibilityEnabled"))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun press (element)
   (objc:msg-send :bool element "accessibilityPerformPress"))
@@ -1940,7 +1941,7 @@ notes what it is asked to post. After each frame the reader's bridge is told, as
   "What was asked to be read out since this was last asked, oldest first."
   (reverse (prog1 (reader-spoken reader) (setf (reader-spoken reader) '()))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-reads-the-counter-as-a-number-and-a-button ()
   (let ((screen (show 'counter:make-counter)))
@@ -1954,7 +1955,7 @@ notes what it is asked to post. After each frame the reader's bridge is told, as
         (assert-equal "Count" (says button :label))
         (assert-true (enabled-p button))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test the-window-reaches-the-elements-through-appkit ()
   (let ((screen (show 'counter:make-counter)))
@@ -1972,7 +1973,7 @@ notes what it is asked to post. After each frame the reader's bridge is told, as
         (assert-true (member "count" identifiers :test #'equal))
         (assert-true (member "count-button" identifiers :test #'equal))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test pressing-the-button-as-a-screen-reader-does-counts ()
   (let ((screen (show 'counter:make-counter)))
@@ -1985,7 +1986,7 @@ notes what it is asked to post. After each frame the reader's bridge is told, as
         (assert-equal "3" (says (element-named reader :count) :value))
         (assert-equal "3" (text-in screen :count))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test the-elements-are-where-the-widgets-are-on-the-screen ()
   (let ((screen (show 'counter:make-counter)))
@@ -2012,7 +2013,7 @@ notes what it is asked to post. After each frame the reader's bridge is told, as
                                           expected (list ex ey ew eh))
                                    id expected (list ex ey ew eh)))))))))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-point-on-the-screen-finds-the-element-under-it ()
   (let ((screen (show 'counter:make-counter)))
@@ -2025,7 +2026,7 @@ notes what it is asked to post. After each frame the reader's bridge is told, as
           (assert-eql view (objc:msg-send :id view "accessibilityHitTest:"
                                           (:point (- x 5) (- y 5)))))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-keeps-the-same-elements-from-frame-to-frame-and-reload-to-reload ()
   (let ((screen (show 'counter:make-counter)))
@@ -2051,7 +2052,7 @@ notes what it is asked to post. After each frame the reader's bridge is told, as
       (label "Nothing to do" :id :note)
       (button "Nope" :id :nope :enabled nil))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-button-that-is-not-enabled-says-so-and-refuses-to-be-pressed ()
   (let ((screen (show 'make-disabled)))
@@ -2075,7 +2076,7 @@ screen reader was given are taken away and their places are used again."
         (when (button "Next" :id :next)
           (incf stage))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test an-element-whose-widget-went-away-answers-with-nothing-and-cannot-be-pressed ()
   (let ((screen (show 'make-vanishing)))
@@ -2099,7 +2100,7 @@ screen reader was given are taken away and their places are used again."
                (assert-false (press here)))
           (objc:release here))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test the-list-is-read-as-a-field-and-check-boxes-and-what-is-typed-is-read-back ()
   (let ((screen (show 'todo:make-todo)))
@@ -2120,7 +2121,7 @@ screen reader was given are taken away and their places are used again."
         (assert-equal 1d0 (says open-window :value))
         (assert-equal "1 left" (text-in screen :left))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-is-told-what-changed-and-nothing-else ()
   (let ((screen (show 'counter:make-counter)))
@@ -2139,7 +2140,7 @@ screen reader was given are taken away and their places are used again."
         (assert-equal '() (told reader))
         (assert-equal "2" (says (element-named reader :count) :value))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-is-told-when-things-come-and-when-the-keyboard-moves ()
   (let ((screen (show 'todo:make-todo)))
@@ -2159,7 +2160,7 @@ screen reader was given are taken away and their places are used again."
                                                  (equal (says element :role) "AXCheckBox"))
                                                (elements reader))))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test with-nothing-holding-the-keyboard-the-view-names-nothing-as-focused ()
   (let ((screen (show 'counter:make-counter)))
@@ -2167,7 +2168,7 @@ screen reader was given are taken away and their places are used again."
       ;; Not the view itself, which is no element: VoiceOver, put there, said "unknown" and was stuck.
       (assert-eql 0 (objc:msg-send :id (reader-view reader) "accessibilityFocusedUIElement")))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-that-asks-for-the-focus-of-a-field-gives-it-the-keyboard ()
   (let ((screen (show 'todo:make-todo)))
@@ -2180,7 +2181,7 @@ screen reader was given are taken away and their places are used again."
         (type-text screen "Hello")
         (assert-equal "Hello" (says field :value))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-reads-a-text-area-and-can-give-it-the-keyboard ()
   (let ((screen (show (lambda () (make-notes (format nil "one~%two"))))))
@@ -2193,7 +2194,7 @@ screen reader was given are taken away and their places are used again."
         (type-text screen "!")
         (assert-equal (format nil "one~%two!") (says notes :value))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-reads-a-code-view-as-a-text-area-with-what-its-marks-say ()
   (let* ((screen (show (lambda () (make-code (format nil "a~%b~%c")))))
@@ -2205,7 +2206,7 @@ screen reader was given are taken away and their places are used again."
         (assert-equal (format nil "a~%b~%c") (says code :value))
         (assert-equal "Line 3: Unbound variable X." (says code :help))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-reads-a-switch-as-a-check-box-and-a-spinner-as-busy ()
   (let ((screen (show 'make-settings)))
@@ -2219,7 +2220,7 @@ screen reader was given are taken away and their places are used again."
         (assert-equal 1d0 (says wifi :value))
         (assert-equal "AXBusyIndicator" (says working :role))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-reads-a-dropdown-and-the-rows-of-its-menu-and-presses-one ()
   (let ((screen (show 'make-picker)))
@@ -2235,7 +2236,7 @@ screen reader was given are taken away and their places are used again."
           (press (third rows))
           (assert-equal "Large" (says (element-named reader :size) :value)))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-reads-a-menu-button-and-presses-it-open ()
   (let ((screen (show 'make-actions)))
@@ -2249,7 +2250,7 @@ screen reader was given are taken away and their places are used again."
                               (remove "AXMenuItem" (elements reader)
                                       :key (lambda (e) (says e :role)) :test-not #'equal)))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-gives-a-tooltip-as-the-help-of-its-widget ()
   (let ((screen (show 'make-tips)))
@@ -2257,7 +2258,7 @@ screen reader was given are taken away and their places are used again."
       (assert-equal "Save the document"
                     (ns-value (objc:msg-send :id (element-named reader :save) "accessibilityHelp"))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-reads-a-toast-out-as-it-comes ()
   (let ((screen (show 'make-saver)))
@@ -2266,7 +2267,7 @@ screen reader was given are taken away and their places are used again."
       (press (element-named reader :save))
       (assert-true (member "Saved 1" (spoken reader) :test #'equal)))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-reads-a-combo-box-and-can-give-it-the-keyboard ()
   (let ((screen (show 'make-city)))
@@ -2277,7 +2278,7 @@ screen reader was given are taken away and their places are used again."
         (type-text screen "Ly")
         (assert-equal "Ly" (says (element-named reader :city) :value))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-window-that-was-closed-has-nothing-to-read ()
   (let ((screen (show 'counter:make-counter)))
@@ -2295,7 +2296,7 @@ screen reader was given are taken away and their places are used again."
                (assert-false (press button)))
           (objc:release button))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test what-goes-wrong-in-telling-a-screen-reader-does-not-stop-the-frame ()
   (let ((screen (show 'counter:make-counter)))
@@ -2312,7 +2313,7 @@ screen reader was given are taken away and their places are used again."
       (click screen :count-button)
       (assert-equal "2" (says (element-named reader :count) :value)))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test an-unchanged-frame-does-not-rebuild-the-accessibility-tree ()
   (let ((screen (show 'counter:make-counter)))
@@ -2368,44 +2369,44 @@ screen reader was given are taken away and their places are used again."
       (slider 10 0 100 :id :volume :enabled nil)
       (choice '("A" "B") 0 :id :pair :enabled nil))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun parts-of (element)
   (ns-list (objc:msg-send :id element "accessibilityChildren")))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun chosen-p (element)
   (objc:msg-send :bool element "isAccessibilitySelected"))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun end-of (element which)
   (ns-value (objc:msg-send :id element (ecase which
                                          (:minimum "accessibilityMinValue")
                                          (:maximum "accessibilityMaxValue")))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun chosen-parts (element)
   (ns-list (objc:msg-send :id element "accessibilitySelectedChildren")))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun increment (element)
   (objc:msg-send :bool element "accessibilityPerformIncrement"))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun decrement (element)
   (objc:msg-send :bool element "accessibilityPerformDecrement"))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun frame-of (element)
   (multiple-value-list (objc:msg-send :rect element "accessibilityFrame")))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-reads-sliders-bars-choices-lists-and-drawings ()
   (let ((screen (show 'make-gallery)))
@@ -2444,7 +2445,7 @@ screen reader was given are taken away and their places are used again."
   "True if GOT is WANT, to within what a press on a slider (a point in single precision) can say."
   (< (abs (- want got)) 1d-3))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-moves-a-slider-up-and-down-a-step-at-a-time ()
   (let ((screen (show 'make-gallery)))
@@ -2467,7 +2468,7 @@ screen reader was given are taken away and their places are used again."
         (assert-equal 0d0 (says volume :value))
         (assert-false (decrement volume))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-picks-an-option-and-a-row-by-pressing-them ()
   (let ((screen (show 'make-gallery)))
@@ -2485,7 +2486,7 @@ screen reader was given are taken away and their places are used again."
         (assert-equal (list two) (chosen-parts numbers))
         (assert-equal '(nil t nil) (mapcar #'chosen-p (parts-of numbers)))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-list-shows-a-screen-reader-the-rows-that-show-and-keeps-them-when-it-scrolls ()
   (let ((screen (show 'make-gallery)))
@@ -2517,7 +2518,7 @@ screen reader was given are taken away and their places are used again."
                (assert-eq nil (says one :label)))
           (objc:release one))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-is-told-when-a-slider-moves-and-when-a-choice-is-made ()
   (let ((screen (show 'make-gallery)))
@@ -2539,7 +2540,7 @@ screen reader was given are taken away and their places are used again."
           (assert-true (member (list numbers :selection-changed) told :test #'equal))
           (assert-eql 1 (count-if (lambda (each) (eq (second each) :selection-changed)) told)))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test the-parts-are-inside-what-they-are-parts-of-and-a-point-finds-the-part ()
   (let ((screen (show 'make-gallery)))
@@ -2563,7 +2564,7 @@ screen reader was given are taken away and their places are used again."
                         (objc:msg-send :id view "accessibilityHitTest:"
                                        (:point (+ x (/ width 2)) (+ y (/ height 2)))))))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-slider-and-a-choice-that-are-not-enabled-say-so-and-refuse ()
   (let ((screen (show 'make-locked)))
@@ -2625,7 +2626,7 @@ screen reader was given are taken away and their places are used again."
             (assert-equal "9" (text-in screen :whole-value))))
         (assert-false warned)))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test the-system-is-told-once-something-has-asked-for-the-screen-and-not-before ()
   (let ((screen (show 'counter:make-counter)))
@@ -2659,7 +2660,7 @@ and another live label that comes with the first press."
         (when (button "Press" :id :press)
           (incf presses))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-live-text-is-read-out-when-it-changes-and-nothing-else-is ()
   (let ((screen (show 'make-notices)))
@@ -2682,7 +2683,7 @@ and another live label that comes with the first press."
       (click screen :press)
       (assert-equal '("Saved 2" "Message 2") (spoken reader)))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test the-count-is-read-out-when-a-screen-reader-presses-the-button ()
   (let ((screen (show 'counter:make-counter)))
@@ -2693,7 +2694,7 @@ and another live label that comes with the first press."
         (press button)
         (assert-equal '("1" "2") (spoken reader))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test the-system-takes-every-kind-of-notification-for-an-element ()
   (let ((screen (show 'counter:make-counter)))
@@ -2710,7 +2711,7 @@ and another live label that comes with the first press."
         (press (element-named reader :count-button))
         (assert-equal "1" (says count :value))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test the-system-takes-an-announcement-through-the-window ()
   (let ((screen (show 'counter:make-counter)))
@@ -2725,7 +2726,7 @@ and another live label that comes with the first press."
         (press (element-named reader :count-button))
         (assert-equal "1" (says (element-named reader :count) :value))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-is-told-where-things-went-when-the-layout-shifts ()
   (let ((screen (show 'counter:make-counter)))
@@ -2759,7 +2760,7 @@ and another live label that comes with the first press."
             (assert-true (member button (third layout)))
             (assert-true (member count (third layout)))))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-thing-that-comes-is-not-told-to-have-moved-and-the-ones-it-pushes-are ()
   (let ((screen (show 'make-notices)))
@@ -2940,7 +2941,7 @@ and another live label that comes with the first press."
 
 (defparameter *label-theme* :almighty-dark)
 
-#+(or darwin linux)
+#+(and sbcl (or darwin linux))
 
 (define-test a-theme-with-another-font-lays-its-text-out-again ()
   ;; With the real text engine (the fake one measures every font alike): only the font's name
@@ -3397,7 +3398,7 @@ the theme's.")
       (with-theme ((make-theme :base :almighty-dark :font-size *typed-size*))
         (paragraph "The quick brown fox jumps over the lazy dog, 0123456789." :id :typed)))))
 
-#+(or darwin linux)
+#+(and sbcl (or darwin linux))
 
 (defun draw-on-host (host instance)
   "Build a frame of INSTANCE on HOST and draw it into a texture of its own; its pixels."
@@ -3407,15 +3408,15 @@ the theme's.")
           (core:context-height context) 240f0
           (core:context-scale context) 2f0)
     (core:settle-frame instance context list)
-    #+darwin (let ((target (target:make-offscreen-target (device:default-device) 720 480)))
+    #+(and darwin sbcl) (let ((target (target:make-offscreen-target (device:default-device) 720 480)))
                (renderer:render-display-list (host:host-renderer host) list
                                              (target:offscreen-target-descriptor target) 0 360f0 240f0 2f0)
                (renderer:wait-for-last-frame (host:host-renderer host))
                (target:read-pixels target))
     ;; As the host's screenshots are taken.
-    #+linux (nth-value 2 (host:frame-pixels host))))
+    #+(and linux sbcl) (nth-value 2 (host:frame-pixels host))))
 
-#+(or darwin linux)
+#+(and sbcl (or darwin linux))
 
 (define-test an-atlas-that-fills-up-starts-again-and-draws-the-same ()
   ;; A small atlas, so that a few sizes fill it, as each letter of a long font name typed into the
@@ -3642,11 +3643,15 @@ released unless RELEASE."
     (key screen core:+key-end+)
     (key screen #\Backspace :word)
     (assert-equal "hello brave " (value-of screen :line))
-    (key screen core:+key-home+)
+    ;; To the start of the line: a Mac's Home only shows it.
+    #+darwin (send screen (core:make-key-event :timestamp 0 :kind :down :logical-key core:+key-left+
+                                               :modifiers core:+modifier-super+))
+    #-darwin (key screen core:+key-home+)
     (key screen core:+key-delete-forward+ :word)
-    (assert-equal " brave " (value-of screen :line))
+    ;; On Windows a word is deleted with the space after it.
+    (assert-equal #-win32 " brave " #+win32 "brave " (value-of screen :line))
     (key screen #\Backspace :word)
-    (assert-equal " brave " (value-of screen :line))))
+    (assert-equal #-win32 " brave " #+win32 "brave " (value-of screen :line))))
 
 (define-test command-z-undoes-a-run-of-typing-a-run-of-deleting-and-a-paste-each-as-one ()
   (let ((screen (show 'make-selecting)))
@@ -3818,16 +3823,51 @@ left, left to right. What is as wide as the control is the shade inside its edge
     (assert-equal "ab" (text-in screen :first))
     (assert-equal "[ab]" (text-in screen :got))))
 
-(define-test a-field-that-loses-the-keyboard-drops-what-was-being-composed-in-it ()
+(define-test a-field-that-loses-the-keyboard-keeps-what-was-being-composed-in-it ()
   (let ((screen (show 'make-composing)))
     (click screen :first)
+    (typed screen "a")
     (compose screen :started "に")
     (key screen #\Tab)
-    (assert-equal "" (text-in screen :first))
+    ;; It is committed there, and the app has it.
+    (assert-equal "aに" (value-of screen :first))
+    (assert-equal "[aに]" (text-in screen :got))
+    (assert-false (underlines-in screen :first))
     ;; What the input method commits now is the field's that has the keyboard.
     (compose screen :committed "日")
-    (assert-equal "" (value-of screen :first))
-    (assert-equal "日" (value-of screen :second))))
+    (assert-equal "aに" (value-of screen :first))
+    (assert-equal "日" (value-of screen :second))
+    ;; A press on a field described before the one left, too.
+    (compose screen :started "ほ")
+    (click screen :first)
+    (assert-equal "日ほ" (value-of screen :second))
+    (assert-equal "aに" (value-of screen :first))
+    ;; And on one described after it. What was kept is an edit of its own.
+    (compose screen :started "ん")
+    (click screen :second)
+    (assert-equal "aにん" (value-of screen :first))
+    (assert-equal "日ほ" (value-of screen :second))
+    (click screen :first)
+    (key screen #\z :shortcut)
+    (assert-equal "aに" (value-of screen :first))))
+
+(define-test a-press-in-the-field-that-composes-commits-where-the-composition-was ()
+  (let ((screen (show 'make-composing)))
+    (click screen :first)
+    (typed screen "ab")
+    (compose screen :started "に")
+    ;; At the start of the field, where the caret goes; what was composed stays after "ab".
+    (multiple-value-bind (x y width height) (core:lookup-target (screen-app screen) :first)
+      (declare (ignore width))
+      (let ((px (+ x 1)) (py (+ y (/ height 2))))
+        (pointer screen :move px py)
+        (pointer screen :down px py :button 0 :buttons 1)
+        (pointer screen :up px py :button 0)))
+    (draw screen)
+    (assert-equal "abに" (value-of screen :first))
+    (assert-false (underlines-in screen :first))
+    (typed screen "x")
+    (assert-equal "xabに" (value-of screen :first))))
 
 (define-test what-is-composed-in-a-text-area-is-shown-and-the-app-has-it-once-committed ()
   (let ((screen (show 'make-composing)))
@@ -3839,10 +3879,17 @@ left, left to right. What is as wide as the control is the shade inside its edge
     (assert-equal 1 (length (underlines-in screen :notes)))
     (compose screen :committed "仮名")
     (assert-equal (format nil "one~%仮名") (value-of screen :notes))
-    ;; Dropped when the area loses the keyboard.
+    ;; Kept when the area loses the keyboard.
     (compose screen :started "か")
     (key screen #\Tab)
-    (assert-equal "one仮名" (text-in screen :notes))))
+    (assert-equal (format nil "one~%仮名か") (value-of screen :notes))
+    (assert-false (underlines-in screen :notes))
+    ;; And by a press in the area itself.
+    (click screen :notes)
+    (compose screen :started "た")
+    (click screen :notes)
+    (assert-equal (format nil "one~%仮名かた") (value-of screen :notes))
+    (assert-false (underlines-in screen :notes))))
 
 (defun text-input-rect (screen)
   "Whether the app takes text now, and where its caret is in the window, as x and y."
@@ -3862,10 +3909,18 @@ left, left to right. What is as wide as the control is the shade inside its edge
         ;; Inside its padding of 6, after two characters of 8.
         (assert-eql (+ left 6f0 16f0) x)
         (assert-eql (+ top 6f0 -1f0) y)))
-    ;; What is being composed moves it, to where the input method has its caret.
-    (compose screen :started "にほ" 1)
+    ;; While composing, where the platform's own fields say: at the start of what is composed, where
+    ;; it stays as more is typed, or of the clause being converted; GTK's have the caret inside the
+    ;; composition.
     (multiple-value-bind (left) (core:lookup-target (screen-app screen) :first)
-      (assert-eql (+ left 6f0 24f0) (nth-value 1 (text-input-rect screen))))
+      (flet ((caret-at () (- (nth-value 1 (text-input-rect screen)) left 6f0)))
+        (compose screen :started "にほ" 1)
+        (assert-eql #-linux 16f0 #+linux 24f0 (caret-at))
+        (compose screen :changed "にほんご" 4)
+        (assert-eql #-linux 16f0 #+linux 48f0 (caret-at))
+        ;; The third and fourth characters are the clause being converted.
+        (compose screen :changed "にほんご" 2 2)
+        (assert-eql 32f0 (caret-at))))
     (compose screen :committed "")
     (click screen :notes)
     (type-text screen "xyz")
@@ -3876,22 +3931,26 @@ left, left to right. What is as wide as the control is the shade inside its edge
         (assert-true on)
         ;; One character into the second line, of 14.
         (assert-eql (+ left 6f0 8f0) x)
-        (assert-eql (+ top 6f0 14f0 1f0) y)))
+        (assert-eql (+ top 6f0 14f0 1f0) y))
+      (compose screen :started "にほ")
+      (assert-eql (+ left 6f0 #-linux 8f0 #+linux 24f0) (nth-value 1 (text-input-rect screen)))
+      (compose screen :committed ""))
     ;; A button has the keyboard now, which takes no text.
     (key screen #\Tab)
     (assert-false (text-input-rect screen))))
 
-#+darwin
+#+(and darwin sbcl)
 
-(defun ns-key-down (characters key-code)
-  "An NSEvent of a key going down that typed CHARACTERS, with no modifier."
+(defun ns-key-down (characters key-code &optional (flags 0) (own characters))
+  "An NSEvent of a key going down that typed CHARACTERS, with the NSEventModifierFlags FLAGS held;
+OWN is what the key types with none of them but Shift."
   (objc:msg-send :id (objc:objc-class "NSEvent")
                  "keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:"
-                 (:ulong 10) (:point 0 0) (:ulong 0) (:double 0d0) (:long 0) (:id 0)
-                 (:id (objc:ns-string characters)) (:id (objc:ns-string characters)) (:bool nil)
+                 (:ulong 10) (:point 0 0) (:ulong flags) (:double 0d0) (:long 0) (:id 0)
+                 (:id (objc:ns-string characters)) (:id (objc:ns-string own)) (:bool nil)
                  (:ushort key-code)))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-key-pressed-in-a-window-reaches-a-field-through-the-input-method ()
   ;; The view of a window that is not shown, asking the app's context whether it takes text, as a
@@ -3929,6 +3988,772 @@ left, left to right. What is as wide as the control is the shade inside its edge
         (setf seen '())
         (objc:msg-send :void object "keyDown:" (:id (ns-key-down "b" 11)))
         (assert-true (typep (first seen) 'core:key-event) (first seen))))))
+
+;;; Tab moves the keyboard alone or with Shift. With Option (Alt), Control or Command it is not the
+;;; library's: on a Mac, Option-Tab is a window switcher's, and an app must not move under it.
+
+(defparameter *tab-chords*
+  '((:option) (:option :shift) (:control) (:control :shift) (:command)))
+
+(defun make-tabbing ()
+  "Two fields, and which of *TAB-CHORDS* the app heard, by their places, oldest first."
+  (session-let ((first "") (second "") (heard '()))
+    (lambda ()
+      (column (:gap 6)
+        (setf first (text-field first :id :first :width 200))
+        (setf second (text-field second :id :second :width 200))
+        (dolist (chord *tab-chords*)
+          (when (apply #'shortcut #\Tab chord)
+            (setf heard (append heard (list (position chord *tab-chords*))))))
+        (label (format nil "~{~a~}" heard) :id :heard)))))
+
+(defun modifier-bits (modifiers)
+  ;; Not REDUCE with a :KEY, whose result SBCL 2.6.10 takes to be one of the key's values.
+  (let ((bits 0))
+    (dolist (modifier modifiers bits)
+      (setf bits (logior bits (ecase modifier
+                                (:option core:+modifier-alt+)
+                                (:control core:+modifier-control+)
+                                (:command core:+modifier-super+)
+                                (:shift core:+modifier-shift+)))))))
+
+(defun tab (screen &rest modifiers)
+  (send screen (core:make-key-event :timestamp 0 :kind :down :logical-key #\Tab
+                                    :modifiers (modifier-bits modifiers))))
+
+(define-test only-tab-and-shift-tab-move-the-keyboard ()
+  (let ((screen (show 'make-tabbing)))
+    (click screen :first)
+    (dolist (chord *tab-chords*)
+      (apply #'tab screen chord))
+    ;; The keyboard is where it was, and nothing was typed.
+    (typed screen "a")
+    (assert-equal "a" (value-of screen :first))
+    (assert-equal "" (value-of screen :second))
+    ;; The app heard each of them.
+    (assert-equal "01234" (text-in screen :heard))
+    (tab screen)
+    (typed screen "b")
+    (assert-equal "b" (value-of screen :second))
+    (tab screen :shift)
+    ;; Tab to a field selects what is in it.
+    (typed screen "c")
+    (assert-equal "c" (value-of screen :first))))
+
+#+(and darwin sbcl)
+
+(define-test option-tab-pressed-in-a-window-does-nothing-to-a-field-or-a-button ()
+  ;; A field's keys go through the input method and AppKit's key bindings, which make commands of
+  ;; their own of these chords; a button's go to the app as they are.
+  (objc:with-masked-float-traps
+    (objc:with-autorelease-pool
+      (objc:msg-send :id (objc:objc-class "NSApplication") "sharedApplication")
+      (let* ((screen (show 'make-composing))
+             (context (screen-context screen))
+             (view (view:make-metal-view
+                    :width 200 :height 100
+                    :event-handler (lambda (event)
+                                     (core:handle-event (screen-app screen) event)
+                                     (draw screen))
+                    :text-input (lambda ()
+                                  (values (core:context-text-input-p context) 0d0 0d0 1d0 1d0))))
+             (object (view:metal-view-object view))
+             (window (window:make-window :title "test" :width 200 :height 100))
+             ;; NSEventModifierFlagShift and NSEventModifierFlagOption.
+             (shift (ash 1 17))
+             (option (ash 1 19)))
+        (window:set-content-view window object)
+        (labels ((press (characters key-code &optional (flags 0))
+                   (objc:msg-send :void object "keyDown:"
+                                  (:id (ns-key-down characters key-code flags))))
+                 (press-tab (&optional (flags 0))
+                   ;; AppKit types U+0019 for Tab with Shift.
+                   (press (string (if (logtest flags shift) (code-char #x19) #\Tab)) 48 flags)))
+          (click screen :first)
+          ;; One at a time: a move there and a move back would look like none.
+          (press-tab option)
+          (press "a" 0)
+          (assert-equal "a" (value-of screen :first))
+          (press-tab (logior option shift))
+          (press "f" 3)
+          (assert-equal "af" (value-of screen :first))
+          (assert-equal "" (value-of screen :second))
+          (press-tab)
+          (press "b" 11)
+          (assert-equal "b" (value-of screen :second))
+          (press-tab shift)
+          ;; Tab to a field selects what is in it.
+          (press "c" 8)
+          (assert-equal "c" (value-of screen :first))
+          ;; From the first field to the button, past the second field and the notes. Option-Tab leaves
+          ;; the keyboard there: the next key is typed nowhere, and Tab goes round to the first.
+          (press-tab)
+          (press-tab)
+          (press-tab)
+          (press-tab option)
+          (press "d" 2)
+          (press-tab (logior option shift))
+          (press "g" 5)
+          (assert-equal "c" (value-of screen :first))
+          (assert-equal "b" (value-of screen :second))
+          (assert-equal "" (value-of screen :notes))
+          (press-tab)
+          (press "e" 14)
+          (assert-equal "e" (value-of screen :first)))))))
+
+;;; A key held with Command, Control or Option (Alt) is the app's: a widget that has the keyboard takes
+;;; it as it is, or with Shift, so that the app's own shortcut on the chord is heard.
+
+(defparameter *chords* '((:command) (:control) (:option)))
+
+(defvar *chords-watched* '()
+  "The keys whose chords the app asks SHORTCUT for, after everything it describes.")
+
+(defvar *chords-heard* '()
+  "What it heard, each (KEY MODIFIER...), the latest first.")
+
+(defun hear-chords (&optional (chords *chords*))
+  (dolist (key *chords-watched*)
+    (dolist (modifiers chords)
+      (when (apply #'shortcut key modifiers)
+        (push (cons key modifiers) *chords-heard*)))))
+
+(defun chord (screen key &rest modifiers)
+  (send screen (core:make-key-event :timestamp 0 :kind :down :logical-key key
+                                    :modifiers (modifier-bits modifiers))))
+
+(defun heard-p (screen key modifiers)
+  "Press KEY with MODIFIERS: true if the app's shortcut heard it, so that no widget had taken it."
+  (setf *chords-heard* '())
+  (apply #'chord screen key modifiers)
+  (equal *chords-heard* (list (cons key modifiers))))
+
+(defun chorded-value (screen id)
+  "What the control ID holds, as a screen reader reads it."
+  (let ((node (node-of screen id)))
+    (list (s:node-value node) (s:node-property node :checked))))
+
+(defun make-chorded ()
+  (session-let ((pressed 0) (tapped 0) (agreed nil) (volume 5) (tab 1) (fruit 1) (leaf "b") (width 100)
+                (size 1) (city ""))
+    (lambda ()
+      (column (:gap 6)
+        (when (button "Save" :id :save)
+          (incf pressed))
+        (label (format nil "~d" pressed) :id :pressed)
+        (when (pressable (:id :tap) (label "Tap" :id :tap-words))
+          (incf tapped))
+        (label (format nil "~d" tapped) :id :tapped)
+        (setf agreed (checkbox "Agree" agreed :id :agree))
+        (setf volume (slider volume 0 10 :id :volume))
+        (setf tab (tabs '("A" "B" "C") tab :id :tabs))
+        (setf fruit (list-box '("Apple" "Banana" "Cherry") fruit :id :fruit :rows 3))
+        (setf leaf (tree '("a" "b" "c") :id :leaf :selected leaf))
+        (label leaf :id :chosen-leaf)
+        (setf width (split (:id :split :size width :min 20 :height 40)
+                      (label "Left" :id :left) (label "Right" :id :right)))
+        (label (format nil "~d" (round width)) :id :width)
+        (setf size (dropdown '("Small" "Medium" "Large") size :id :size))
+        (setf city (combo-box city '("Oslo" "Rome") :id :city))
+        (hear-chords)))))
+
+(define-test a-widget-leaves-a-key-held-with-command-control-or-option-to-the-app ()
+  (let ((screen (show 'make-chorded :height 800f0))
+        (arrows (list core:+key-left+ core:+key-right+ core:+key-up+ core:+key-down+))
+        (ends (list core:+key-home+ core:+key-end+)))
+    (flet ((check (keys value plain &rest modifiers)
+             ;; Tab gives the next widget the keyboard. No chord of KEYS changes it or is taken, and
+             ;; the key PLAIN does change it, so the keyboard was on it.
+             (tab screen)
+             (let ((*chords-watched* keys)
+                   (before (funcall value)))
+               (dolist (key keys)
+                 (dolist (held *chords*)
+                   (assert-true (heard-p screen key held) key held)
+                   (assert-equal before (funcall value) key held)))
+               (apply #'chord screen plain modifiers)
+               (assert-false (equal before (funcall value)) plain))))
+      (check '(#\Space #\Return) (lambda () (text-in screen :pressed)) #\Space)
+      (check '(#\Space #\Return) (lambda () (text-in screen :tapped)) #\Return)
+      (check '(#\Space) (lambda () (chorded-value screen :agree)) #\Space :shift)
+      (check (append arrows ends) (lambda () (chorded-value screen :volume)) core:+key-right+ :shift)
+      (check arrows (lambda () (chorded-value screen :tabs)) core:+key-right+)
+      (check arrows (lambda () (chorded-value screen :fruit)) core:+key-down+)
+      (check (append arrows ends) (lambda () (text-in screen :chosen-leaf)) core:+key-down+)
+      (check arrows (lambda () (text-in screen :width)) core:+key-right+)
+      ;; A dropdown that is shut. (Alt-Down opens one on Windows and Linux, as it does there.)
+      (tab screen)
+      (let ((*chords-watched* (list #\Space #\Return core:+key-up+ core:+key-down+)))
+        (dolist (key *chords-watched*)
+          (dolist (held *chords*)
+            #-darwin (when (and (eql key core:+key-down+) (equal held '(:option))) (return))
+            (assert-true (heard-p screen key held) key held)
+            (assert-eq nil (menu-of screen) key held))))
+      #-darwin
+      (progn (chord screen core:+key-down+ :option)
+             (assert-true (menu-of screen))
+             (chord screen #\Escape))
+      ;; And open: its keys, and the letters that find a row.
+      (chord screen #\Space)
+      (assert-true (menu-of screen))
+      (let ((*chords-watched* (list #\Space #\Return #\Escape #\s core:+key-up+ core:+key-down+))
+            (highlighted (highlighted-item screen)))
+        (dolist (key *chords-watched*)
+          (dolist (held *chords*)
+            ;; Option types characters on a Mac, which find a row as any do.
+            #+darwin (when (and (eql key #\s) (equal held '(:option))) (return))
+            (assert-true (heard-p screen key held) key held)
+            (assert-equal highlighted (highlighted-item screen) key held))))
+      (chord screen #\Escape)
+      (assert-eq nil (menu-of screen))
+      ;; A combo box's suggestions, which Down opens.
+      (tab screen)
+      (let ((*chords-watched* (list core:+key-down+)))
+        (dolist (held *chords*)
+          #-darwin (when (equal held '(:option)) (return))
+          (assert-true (heard-p screen core:+key-down+ held) held)
+          (assert-eq nil (menu-of screen) held)))
+      (chord screen core:+key-down+ #-darwin :option)
+      (assert-true (menu-of screen)))))
+
+(defun make-chorded-dialog ()
+  (session-let ((open t))
+    (lambda ()
+      (column ()
+        (when (dialog (:id :code :open open :title "Your code")
+                (button "Done" :id :done))
+          (setf open nil))
+        (label (if open "open" "shut") :id :state)
+        (hear-chords)))))
+
+(define-test escape-held-with-command-control-or-option-does-not-dismiss-a-dialog ()
+  (let ((screen (show 'make-chorded-dialog))
+        (*chords-watched* '(#\Escape)))
+    (dolist (held *chords*)
+      (assert-true (heard-p screen #\Escape held) held)
+      (assert-equal "open" (text-in screen :state) held))
+    (chord screen #\Escape)
+    (assert-equal "shut" (text-in screen :state))))
+
+(define-test f10-and-the-arrows-work-the-menu-bar-only-as-they-are ()
+  (let ((screen (show-with-a-menu-bar)))
+    (dolist (held '((:shift) (:command) (:control) (:option)))
+      (apply #'chord screen core:+key-f10+ held)
+      (assert-eq nil (menu-of screen) held))
+    (chord screen core:+key-f10+)
+    (dolist (held *chords*)
+      (apply #'chord screen core:+key-right+ held)
+      (assert-equal '("Open" "Save" "Quit") (menu-items screen) held))
+    (chord screen core:+key-right+)
+    (assert-equal '("Undo" "Redo") (menu-items screen))))
+
+;;; Text takes the chords that edit it on the platform, with just those modifiers.
+
+(defun make-chorded-text ()
+  (session-let ((line "one two") (notes "one") (submitted 0))
+    (lambda ()
+      (column (:gap 6)
+        (multiple-value-bind (now changed done) (text-field line :id :line :width 200)
+          (declare (ignore changed))
+          (setf line now)
+          (when done (incf submitted)))
+        (setf notes (text-area notes :id :notes :width 200 :rows 3))
+        (label (format nil "~d" submitted) :id :submitted)
+        (text-area "Fixed" :id :fixed :width 200 :rows 2 :read-only t)
+        (label "Words to copy" :id :words :selectable t)
+        (hear-chords (append *chords* '((:command :shift) (:command :option)
+                                        (:control :shift) (:control :option)
+                                        (:command :control))))))))
+
+(define-test text-takes-the-editing-chords-and-leaves-the-others-to-the-app ()
+  (let* ((screen (show 'make-chorded-text :height 500f0))
+         ;; What the shortcut key is here, and what moves and deletes by a word.
+         (shortcut #+darwin :command #-darwin :control)
+         (left core:+key-left+))
+    (flet ((to-the-end ()
+             ;; A Mac's End only shows the end.
+             #+darwin (chord screen core:+key-right+ :command)
+             #-darwin (chord screen core:+key-end+))
+           (leaves (id key &rest modifiers)
+             (let ((*chords-watched* (list key))
+                   (before (value-of screen id)))
+               (assert-true (heard-p screen key modifiers) id key modifiers)
+               (assert-equal before (value-of screen id) id key modifiers))))
+      (click screen :line)
+      ;; Return submits as it is, or with Shift.
+      (dolist (held *chords*)
+        (apply #'leaves :line #\Return held))
+      (assert-equal "0" (text-in screen :submitted))
+      (chord screen #\Return)
+      (chord screen #\Return :shift)
+      (assert-equal "2" (text-in screen :submitted))
+      ;; The editing keys with more than their own modifiers are not editing keys. There is something
+      ;; to undo, something to paste, and the whole line selected.
+      (to-the-end)
+      (typed screen "!")
+      (leaves :line #\z shortcut :option)
+      (core:context-set-clipboard-text (screen-context screen) "zz")
+      (chord screen #\a shortcut)
+      (dolist (more '(:shift :option))
+        (dolist (letter '(#\c #\x #\v))
+          (leaves :line letter shortcut more)))
+      (assert-equal "zz" (core:context-clipboard-text (screen-context screen)))
+      (to-the-end)
+      (leaves :line #\a shortcut :shift)
+      (leaves :line #\a shortcut :option)
+      #+darwin (progn (leaves :line left :command :option)
+                      (leaves :line left :command :control)
+                      (leaves :line core:+key-home+ :command)
+                      (leaves :line #\Backspace :command :control)
+                      (leaves :line core:+key-delete-forward+ :command :control))
+      #-darwin (progn (leaves :line left :option)
+                      (leaves :line left :command)
+                      (leaves :line core:+key-home+ :option)
+                      (leaves :line #\Backspace :option)
+                      (leaves :line core:+key-delete-forward+ :option))
+      ;; Nothing was selected and the caret stayed at the end through all of that.
+      (typed screen "?")
+      (assert-equal "one two!?" (value-of screen :line))
+      ;; Read-only text takes no more of them.
+      (click screen :fixed)
+      (chord screen #\a shortcut)
+      (let ((*chords-watched* '(#\c #\x #\v #\z)))
+        (dolist (letter *chords-watched*)
+          (assert-true (heard-p screen letter (list shortcut :option)) letter)))
+      (assert-equal "zz" (core:context-clipboard-text (screen-context screen)))
+      ;; A text area: Return adds a line, and Up and Down move.
+      (click screen :notes)
+      (to-the-end)
+      (leaves :notes #\Return :command)
+      (leaves :notes #\Return :control)
+      #-darwin (leaves :notes #\Return :option)
+      (dolist (held '(#+darwin (:control) #+darwin (:command :option)
+                      #-darwin (:option) #-darwin (:command)))
+        (apply #'leaves :notes core:+key-up+ held))
+      (typed screen "!")
+      (assert-equal "one!" (value-of screen :notes))
+      ;; Option-Return adds a line on a Mac, as in its own text views.
+      #+darwin (progn (chord screen #\Return :option)
+                      (assert-equal (format nil "one!~%") (value-of screen :notes)))
+      ;; Selected words are copied by the shortcut key with C, and no more.
+      (click screen :words)
+      (chord screen #\a shortcut)
+      (let ((*chords-watched* '(#\c)))
+        (assert-true (heard-p screen #\c (list shortcut :shift)))
+        (assert-true (heard-p screen #\c (list shortcut :option)))
+        (assert-equal "zz" (core:context-clipboard-text (screen-context screen))))
+      (chord screen #\c shortcut)
+      (assert-equal "Words to copy" (core:context-clipboard-text (screen-context screen))))))
+
+;;; --- the keys of text, as each platform has them ---
+
+(defun make-native-text ()
+  (session-let ((line "one two three")
+              (notes (format nil "alpha beta~%gamma~%delta"))
+              (city "Oslo"))
+    (lambda ()
+      (column (:gap 6)
+        (setf line (text-field line :id :line :width 200))
+        (setf notes (text-area notes :id :notes :width 200 :rows 3))
+        (text-area "Fixed" :id :fixed :width 200 :rows 2 :read-only t)
+        (setf city (combo-box city '("Oslo" "Rome") :id :city))
+        (hear-chords '(() (:command) (:control) (:option) (:shift)))))))
+
+(defun at-end-of (id)
+  "A screen of MAKE-NATIVE-TEXT with the keyboard in ID and the caret after all of its text."
+  (let ((screen (show 'make-native-text :height 500f0)))
+    (click screen id)
+    #+darwin (chord screen core:+key-down+ :command)
+    #-darwin (chord screen core:+key-end+ :control)
+    screen))
+
+(defun after (id &rest keys)
+  "The text of ID, with a bar where the caret is, after KEYS (each a key and its modifiers) are
+pressed with the caret at its end."
+  (let ((screen (at-end-of id)))
+    (dolist (key keys)
+      (apply #'chord screen key))
+    (typed screen "|")
+    (value-of screen id)))
+
+(defun lines (&rest lines)
+  (format nil "~{~a~^~%~}" lines))
+
+#+darwin
+(define-test a-mac-field-takes-the-text-keys-a-mac-field-does ()
+  (let ((up core:+key-up+) (left core:+key-left+) (home core:+key-home+))
+    (assert-equal "|one two three" (after :line '(#\a :control)))
+    (assert-equal "one two three|" (after :line '(#\a :control) '(#\e :control)))
+    (assert-equal "o|ne two three" (after :line '(#\a :control) '(#\f :control)))
+    (assert-equal "one two thre|e" (after :line '(#\b :control)))
+    (assert-equal "|ne two three" (after :line '(#\a :control) '(#\d :control)))
+    (assert-equal "one two thre|" (after :line '(#\h :control)))
+    (assert-equal "one two |three" (after :line '(#\b :control :option)))
+    (assert-equal "no|e two three" (after :line '(#\a :control) '(#\f :control) '(#\t :control)))
+    ;; Control-K keeps what it deletes for Control-Y, apart from the clipboard.
+    (assert-equal "o|" (after :line '(#\a :control) '(#\f :control) '(#\k :control)))
+    (assert-equal "one two three|" (after :line '(#\a :control) '(#\f :control) '(#\k :control)
+                                        '(#\y :control)))
+    ;; Command-Backspace deletes back to the start.
+    (assert-equal "|" (after :line '(#\Backspace :command)))
+    ;; Up and Down go to the ends, as with Command or Option.
+    (assert-equal "|one two three" (after :line (list up)))
+    (assert-equal "|one two three" (after :line (list up :command)))
+    (assert-equal "|one two three" (after :line (list up :option)))
+    (assert-equal "one two three|" (after :line (list up) (list core:+key-down+)))
+    (assert-equal "|one two three" (after :line (list left :control)))
+    ;; Home and End show the ends and leave the caret; with Shift, Home selects back to the start.
+    (assert-equal "one two three|" (after :line (list home)))
+    (assert-equal "|" (after :line (list home :shift)))
+    ;; With nowhere to go, Up is the app's.
+    (let ((screen (at-end-of :line))
+          (*chords-watched* (list up)))
+      (chord screen #\a :control)
+      (assert-true (heard-p screen up '())))))
+
+#+darwin
+(define-test a-mac-text-area-takes-the-text-keys-a-mac-text-area-does ()
+  (let ((up core:+key-up+) (home core:+key-home+) (page-up core:+key-page-up+))
+    (assert-equal (lines "alpha beta" "gamma" "|delta") (after :notes '(#\a :control)))
+    (assert-equal (lines "alpha beta" "|gamma" "delta")
+                  (after :notes '(#\p :control) '(#\a :control)))
+    (assert-equal (lines "alpha beta" "gamma|" "delta")
+                  (after :notes '(#\p :control) '(#\n :control) '(#\p :control) '(#\e :control)))
+    (assert-equal (lines "alpha beta" "|gamma" "delta")
+                  (after :notes (list up :option) (list up :option)))
+    (assert-equal (lines "|alpha beta" "gamma" "delta")
+                  (after :notes (list up :command) '(#\o :control) '(#\d :control)))
+    (assert-equal (lines "|" "alpha beta" "gamma" "delta")
+                  (after :notes (list up :command) '(#\o :control)))
+    (assert-equal (lines "alpha beta" "gamma" "|") (after :notes '(#\Backspace :command)))
+    ;; Control-K to the end of the paragraph, then the line feed; two together are put back together.
+    (assert-equal (lines "alpha beta" "|gamma" "delta")
+                  (after :notes (list up :command) '(#\k :control) '(#\k :control) '(#\y :control)))
+    ;; Home and Page Up scroll; with Option, Page Up moves the caret a page.
+    (assert-equal (lines "alpha beta" "gamma" "delta|") (after :notes (list home)))
+    (assert-equal (lines "alpha beta" "gamma" "delta|") (after :notes (list page-up)))
+    (assert-equal (lines "alpha| beta" "gamma" "delta") (after :notes (list page-up :option)))
+    (assert-equal (lines "alpha|") (after :notes (list page-up :shift)))
+    ;; What read-only text is given by Control-K does not replace what was deleted before it.
+    (let ((screen (at-end-of :line)))
+      (chord screen #\a :control)
+      (chord screen #\k :control)
+      (click screen :fixed)
+      (chord screen #\a :control)
+      (chord screen #\k :control)
+      (click screen :line)
+      (chord screen #\y :control)
+      (assert-equal "one two three" (value-of screen :line)))))
+
+#+darwin
+(define-test the-clipboard-keys-of-windows-are-the-apps-on-a-mac ()
+  (let ((screen (at-end-of :line))
+        (*chords-watched* (list core:+key-insert+)))
+    (assert-true (heard-p screen core:+key-insert+ '(:control)))
+    (assert-true (heard-p screen core:+key-insert+ '(:shift)))))
+
+#-darwin
+(define-test text-takes-the-older-clipboard-keys-and-moves-by-paragraph-and-page ()
+  (let ((screen (at-end-of :line))
+        (insert core:+key-insert+))
+    (chord screen core:+key-home+ :shift)
+    (chord screen insert :control)
+    (assert-equal "one two three" (core:context-clipboard-text (screen-context screen)))
+    (chord screen core:+key-delete-forward+ :shift)
+    (assert-equal "" (value-of screen :line))
+    (chord screen insert :shift)
+    (assert-equal "one two three" (value-of screen :line))
+    (assert-equal (lines "alpha beta" "gamma" "|delta")
+                  (after :notes (list core:+key-up+ :control)))
+    (assert-equal (lines "alpha beta" "|gamma" "delta")
+                  (after :notes (list core:+key-up+ :control) (list core:+key-up+ :control)))
+    (assert-equal (lines "alpha| beta" "gamma" "delta") (after :notes (list core:+key-page-up+)))))
+
+(define-test down-opens-suggestions-wherever-the-caret-is ()
+  (let ((screen (at-end-of :city)))
+    #+darwin (chord screen #\a :control)
+    #-darwin (chord screen core:+key-home+)
+    (chord screen core:+key-down+)
+    (assert-true (menu-of screen))))
+
+#+(and darwin sbcl)
+(define-test control-and-a-letter-pressed-in-a-window-is-that-letter ()
+  ;; AppKit gives the control character as what is typed (U+000B for Control-K).
+  (objc:with-masked-float-traps
+    (objc:with-autorelease-pool
+      (objc:msg-send :id (objc:objc-class "NSApplication") "sharedApplication")
+      (let* ((screen (show 'make-composing))
+             (context (screen-context screen))
+             (seen '())
+             (view (view:make-metal-view
+                    :width 200 :height 100
+                    :event-handler (lambda (event)
+                                     (push event seen)
+                                     (core:handle-event (screen-app screen) event)
+                                     (draw screen))
+                    :text-input (lambda ()
+                                  (values (core:context-text-input-p context) 0d0 0d0 0d0 0d0))))
+             (object (view:metal-view-object view))
+             (window (window:make-window :title "test" :width 200 :height 100)))
+        (window:set-content-view window object)
+        (click screen :first)
+        (typed screen "one")
+        (objc:msg-send :void object "keyDown:"
+                       (:id (ns-key-down (string (code-char 1)) 0 (ash 1 18) "a")))
+        (let ((key (first seen)))
+          (assert-true (typep key 'core:key-event) key)
+          (assert-eql #\a (core:key-event-logical-key key))
+          (assert-eql core:+modifier-control+ (core:key-event-modifiers key)))
+        (typed screen "|")
+        (assert-equal "|one" (value-of screen :first))))))
+
+;;; --- the keys of lists, menus, dialogs and focus, as each platform has them ---
+
+(defun make-picking ()
+  (session-let ((fruit 0) (leaf "Apple") (volume 50) (name "Ada") (notes "one") (chosen "") (open t))
+    (lambda ()
+      (column (:gap 6)
+        (setf fruit (list-box '("Apple" "Banana" "Blueberry" "Cherry" "Damson" "Elder" "Fig" "Grape")
+                              fruit :id :fruit :rows 3))
+        (setf leaf (tree '("Apple" "Banana" "Blueberry" "Cherry") :id :tree :selected leaf))
+        (label leaf :id :leaf)
+        (setf volume (slider volume 0 100 :id :volume))
+        (setf name (text-field name :id :name))
+        (setf notes (text-area notes :id :notes :rows 2))
+        (let ((item (context-menu (:id :area :items '("Cut" "Copy"))
+                      (button "Target" :id :target))))
+          (when item (setf chosen item)))
+        (label chosen :id :chosen)
+        (menu-button "Menu" '("New" "Open" "Save") :id :menu)
+        (when (popover (:id :tip :open open :anchor :menu)
+                (label "A tip" :id :tip-words))
+          (setf open nil))
+        (hear-chords '((:command) (:shift)))))))
+
+(defun make-asking ()
+  (session-let ((open t))
+    (lambda ()
+      (column ()
+        (label (if open "open" "shut") :id :state)
+        (when (dialog (:id :ask :open open :title "Delete?")
+                (button "No" :id :no))
+          (setf open nil))
+        (hear-chords '((:command)))))))
+
+(defun show-picking ()
+  "A screen of MAKE-PICKING with its popover put away."
+  (let ((screen (show 'make-picking :height 900f0)))
+    (chord screen #\Escape)
+    screen))
+
+(define-test typing-finds-a-row-in-a-list-and-a-tree ()
+  (let ((screen (show-picking)))
+    (flet ((type-in (id letters)
+             (click screen id)
+             ;; Longer than the second in which a letter adds to the one before.
+             (dolist (letter letters)
+               (chord screen letter))))
+      (click screen :fruit)
+      (chord screen #\f)
+      (assert-equal "Fig" (value-of screen :fruit))
+      (sleep 1.1)
+      (type-in :tree '(#\c))
+      (assert-equal "Cherry" (text-in screen :leaf))
+      (sleep 1.1)
+      (type-in :tree '(#\b #\l))
+      (assert-equal "Blueberry" (text-in screen :leaf))
+      ;; The same letter again goes on to the next row that begins with it, round.
+      (sleep 1.1)
+      (chord screen #\b)
+      (assert-equal "Banana" (text-in screen :leaf))
+      (chord screen #\b)
+      (assert-equal "Blueberry" (text-in screen :leaf)))))
+
+(define-test home-end-and-the-page-keys-work-a-list-and-a-slider ()
+  (let ((screen (show-picking)))
+    (flet ((list-shows (name)
+             (search name (text-in screen :fruit))))
+      (click screen :fruit)
+      (chord screen core:+key-down+)
+      (chord screen core:+key-home+)
+      (chord screen core:+key-end+)
+      (assert-true (list-shows "Grape"))
+      ;; A Mac's list scrolls and keeps its selection; elsewhere the selection goes with it.
+      #+darwin (let ((selected (value-of screen :fruit)))
+                 (chord screen core:+key-page-up+)
+                 (assert-true (list-shows "Damson"))
+                 (assert-true (not (list-shows "Grape")))
+                 (assert-equal selected (value-of screen :fruit)))
+      #-darwin (progn (assert-equal "Grape" (value-of screen :fruit))
+                      (chord screen core:+key-page-up+)
+                      (assert-equal "Elder" (value-of screen :fruit))
+                      (chord screen core:+key-page-down+)
+                      (assert-equal "Grape" (value-of screen :fruit))
+                      (chord screen core:+key-home+)
+                      (assert-equal "Apple" (value-of screen :fruit))))
+    (click screen :volume)
+    (let ((before (value-of screen :volume)))
+      (chord screen core:+key-page-up+)
+      (assert-equal (+ before 20) (value-of screen :volume))
+      (chord screen core:+key-page-down+)
+      (assert-equal before (value-of screen :volume)))))
+
+(define-test home-and-end-go-to-the-ends-of-a-menu-and-cancel-closes-what-floats ()
+  (let ((screen (show 'make-picking :height 900f0)))
+    ;; The popover first.
+    (assert-true (node-of screen :tip-words))
+    #+darwin (chord screen #\. :command)
+    #-darwin (chord screen #\Escape)
+    (assert-eq nil (node-of screen :tip-words))
+    (click screen :menu)
+    (chord screen core:+key-end+)
+    (assert-equal "Save" (highlighted-item screen))
+    (chord screen core:+key-home+)
+    (assert-equal "New" (highlighted-item screen))
+    #+darwin (chord screen #\. :command)
+    #-darwin (chord screen #\Escape)
+    (assert-eq nil (menu-of screen))))
+
+(define-test command-period-cancels-a-dialog-on-a-mac-and-only-there ()
+  (let ((screen (show 'make-asking))
+        (*chords-watched* '(#\.)))
+    #+darwin (progn (assert-true (not (heard-p screen #\. '(:command))))
+                    (assert-equal "shut" (text-in screen :state)))
+    #-darwin (progn (chord screen #\. :command)
+                    (assert-equal "open" (text-in screen :state)))))
+
+#-darwin
+(define-test the-menu-key-and-shift-f10-open-a-context-menu-where-the-keyboard-is ()
+  (let ((screen (show-picking)))
+    ;; From the list to the button, by Tab (a press does not give a button the keyboard).
+    (click screen :fruit)
+    (loop :repeat 5 :do (tab screen))
+    (chord screen core:+key-f10+ :shift)
+    (chord screen core:+key-down+)
+    (chord screen #\Return)
+    (assert-equal "Copy" (text-in screen :chosen))
+    (chord screen core:+key-menu+)
+    (chord screen #\Return)
+    (assert-equal "Cut" (text-in screen :chosen))))
+
+(define-test tab-to-a-field-selects-what-is-in-it-and-to-a-text-area-does-not ()
+  (let ((screen (show-picking)))
+    (click screen :volume)
+    (tab screen)
+    (typed screen "Bo")
+    (assert-equal "Bo" (value-of screen :name))
+    (tab screen)
+    (typed screen "!")
+    (assert-true (search "one" (value-of screen :notes)))))
+
+#+(and darwin sbcl)
+(define-test the-window-takes-command-period-and-control-tab-from-appkit ()
+  ;; AppKit keeps these from keyDown:; the view takes them as key equivalents.
+  (objc:with-masked-float-traps
+    (objc:with-autorelease-pool
+      (objc:msg-send :id (objc:objc-class "NSApplication") "sharedApplication")
+      (let* ((seen '())
+             (view (view:make-metal-view
+                    :width 200 :height 100
+                    :event-handler (lambda (event) (push event seen))
+                    :text-input (lambda () (values nil 0d0 0d0 0d0 0d0))))
+             (object (view:metal-view-object view))
+             (window (window:make-window :title "test" :width 200 :height 100)))
+        (window:set-content-view window object)
+        (flet ((takes-p (characters key-code flags)
+                 (setf seen '())
+                 (objc:msg-send :bool object "performKeyEquivalent:"
+                                (:id (ns-key-down characters key-code flags)))))
+          (assert-true (takes-p "." 47 (ash 1 20)))
+          (assert-eql #\. (core:key-event-logical-key (first seen)))
+          (assert-true (takes-p (string #\Tab) 48 (ash 1 18)))
+          (assert-eql #\Tab (core:key-event-logical-key (first seen)))
+          (assert-false (takes-p "k" 40 (ash 1 20)))
+          (assert-false (takes-p (string #\Tab) 48 0))
+          (assert-eq nil seen))))))
+
+;;; --- where a long line goes on ---
+
+(defun make-wrapping ()
+  (session-let ((words "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi"))
+    (lambda ()
+      (column (:gap 6)
+        (setf words (text-area words :id :words :width 130 :rows 8))))))
+
+(defun caret-drawn (screen)
+  "Where the caret is drawn on SCREEN, as a list of x and y: the one rectangle a caret's width."
+  (let ((list (screen-list screen)))
+    (loop :for index :below (core:display-list-count list)
+          :when (and (= (core:display-list-kind list index) core:+command-rect+)
+                     (= (core:display-list-width list index) 1.5f0))
+            :return (list (core:display-list-x list index) (core:display-list-y list index)))))
+
+(define-test the-end-of-a-wrapped-line-is-on-that-line ()
+  (with-clock (clock)
+    (let ((screen (show 'make-wrapping :height 500f0)))
+      (flet ((to-start-of-line ()
+               #+darwin (chord screen core:+key-left+ :command)
+               #-darwin (chord screen core:+key-home+))
+             (to-end-of-line ()
+               #+darwin (chord screen core:+key-right+ :command)
+               #-darwin (chord screen core:+key-end+))
+             (to-the-start ()
+               #+darwin (chord screen core:+key-up+ :command)
+               #-darwin (chord screen core:+key-home+ :control))
+             (past-the-end-of (row)
+               (multiple-value-bind (left top width) (core:lookup-target (screen-app screen) :words)
+                 (declare (ignore top))
+                 (values (+ left width -2) (+ row 3))))
+             (y () (second (caret-drawn screen))))
+        (click screen :words)
+        (to-the-start)
+        (destructuring-bind (left top) (caret-drawn screen)
+          (to-end-of-line)
+          (destructuring-bind (right row) (caret-drawn screen)
+            (assert-eql top row)
+            (assert-true (< left right))
+            ;; Again, it stays; and the start of the line is this line's.
+            (to-end-of-line)
+            (assert-equal (list right top) (caret-drawn screen))
+            (to-start-of-line)
+            (assert-equal (list left top) (caret-drawn screen))
+            ;; Down from the end of the first line is one line down.
+            (to-end-of-line)
+            (chord screen core:+key-down+)
+            (let ((second-line (y)))
+              (assert-true (< top second-line))
+              (to-start-of-line)
+              (assert-equal (list left second-line) (caret-drawn screen))
+              ;; A click past the end of the first line puts the caret at that end, which is the
+              ;; same place in the text as the start of the second, where the caret has just been.
+              (multiple-value-bind (x y) (past-the-end-of top)
+                (pointer screen :move x y)
+                (pointer screen :down x y :button 0 :buttons 1)
+                (assert-equal (list right top) (caret-drawn screen))
+                (pointer screen :up x y :button 0)
+                (assert-equal (list right top) (caret-drawn screen))
+                ;; A drag from the start of the second line to past the end of the first goes from
+                ;; the one place to the other: nothing is selected, and only the line changes.
+                (pointer screen :move left (+ second-line 3))
+                (pointer screen :down left (+ second-line 3) :button 0 :buttons 1)
+                (assert-equal (list left second-line) (caret-drawn screen))
+                (pointer screen :move x y :buttons 1)
+                (assert-equal (list right top) (caret-drawn screen))
+                (pointer screen :up x y :button 0))
+              ;; On from there by one character is into the second line.
+              (chord screen core:+key-right+)
+              (assert-eql second-line (y))
+              ;; Down into a line, past its end, is still that line.
+              (to-the-start)
+              (to-end-of-line)
+              (chord screen core:+key-down+)
+              (chord screen core:+key-down+)
+              (assert-eql (+ top (* 2 (- second-line top))) (y))
+              ;; What is typed goes where the caret was drawn: at the end of the first line.
+              (to-the-start)
+              (to-end-of-line)
+              (typed screen "|")
+              (assert-true (< (position #\| (value-of screen :words)) 30)))))))))
 
 (defun make-only-a-dialog ()
   (lambda ()
@@ -3991,7 +4816,7 @@ left, left to right. What is as wide as the control is the shade inside its edge
                           (canvas 10 10 (lambda (&rest arguments) (declare (ignore arguments)))
                                   :id :bad :cursor :hourglass))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test the-view-shows-each-cursor-the-system-has ()
   (objc:with-masked-float-traps
@@ -4045,7 +4870,7 @@ left, left to right. What is as wide as the control is the shade inside its edge
     (key screen #\z :shortcut)
     (assert-equal "" (value-of screen :field))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test the-edit-menu-gives-the-app-the-keys-of-its-commands ()
   (objc:with-masked-float-traps
@@ -4856,7 +5681,7 @@ left, left to right. What is as wide as the control is the shade inside its edge
       (m:press-key session :left :modifiers '(:control :shift))
       (assert-true (search "(:tabs :alpha :gamma :alpha)" (layout)) (layout)))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun every-element (reader)
   "Every element of the reader's view, at any depth."
@@ -4867,7 +5692,7 @@ left, left to right. What is as wide as the control is the shade inside its edge
       (mapc #'walk (elements reader)))
     (nreverse all)))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun element-anywhere (reader id)
   (let ((name (string-downcase (princ-to-string id))))
@@ -4875,7 +5700,7 @@ left, left to right. What is as wide as the control is the shade inside its edge
           :key (lambda (element) (ns-value (objc:msg-send :id element "accessibilityIdentifier")))
           :test #'equal)))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun show-menu (element)
   "Ask ELEMENT to show its menu, if it is of the class that has one. (NSAccessibilityElement's own
@@ -4885,7 +5710,7 @@ process.)"
               (ns-value (objc:msg-send :id element "className")))
        (objc:msg-send :bool element "accessibilityPerformShowMenu")))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-shows-a-tab-s-menu-and-moves-the-pane-with-it ()
   (let ((screen (show 'make-docked)))
@@ -5647,6 +6472,7 @@ ID's, in the order they were drawn."
     (assert-eql 400 (theme:face-weight (theme:resolve-face '(:tracking 3) :body theme)))
     (assert-eql 700 (theme:face-weight (theme:resolve-face '(:tracking 3) :button theme))))
   (typeface "Mohave" :weight 500)
+  #+sbcl                                  ; what ECL conses is not held to a number
   (let ((before (sb-ext:get-bytes-consed)))
     (dotimes (i 10000) (typeface "Mohave" :weight 500))
     (assert-true (< (- (sb-ext:get-bytes-consed) before) 10000)))
@@ -5874,7 +6700,7 @@ app pane lays out its app in the frame after the one it first appears in, when i
       (m:set-value session "L" :id :size)
       (assert-equal "L" (s:node-value (inner-node :size))))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (defun element-inside (element id)
   "The element inside ELEMENT, at any depth, with the accessibility identifier of ID."
@@ -5887,7 +6713,7 @@ app pane lays out its app in the frame after the one it first appears in, when i
       (search-in element)
       nil)))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-screen-reader-reads-and-works-what-is-in-an-app-in-a-pane ()
   (let ((screen (show-with-pane 'make-gauges-outer)))
@@ -6280,7 +7106,7 @@ rectangle that is its rectangle."
                                 #x00ff00ff))
                     (image-commands screen)))))
 
-#+(or darwin linux)
+#+(and sbcl (or darwin linux))
 
 (define-test an-image-drawn-in-a-window-starts-on-a-whole-pixel ()
   ;; As a glyph does, so that at its own size it is its pixels one for one: at two pixels a point,
@@ -6315,7 +7141,7 @@ rectangle that is its rectangle."
       (pressable (:id :run)
         (image *icon* :id :run-icon :tint "#000000" :label "Run")))))
 
-#+darwin
+#+(and darwin sbcl)
 
 (define-test a-labelled-image-is-read-by-its-label-and-one-without-is-not-read ()
   ;; A screen reader reads an image by its label; one without is decoration; a pressable that is
@@ -6358,7 +7184,7 @@ rectangle that is its rectangle."
       (loop :for i :from 0 :below 3
             :do (image (nth (mod (+ *first-image* i) (length *images*)) *images*) :id i)))))
 
-#+(or darwin linux)
+#+(and sbcl (or darwin linux))
 
 (define-test an-image-atlas-that-fills-up-starts-again-and-draws-the-same ()
   ;; An image atlas that holds nine of the images (three rows of three), and frames that show three new ones at a time: it fills up and is emptied, and the
@@ -6451,13 +7277,26 @@ rectangle that is its rectangle."
           (assert-equal "ab" (inner-value))
           (compose screen :committed "日")
           (assert-equal "ab日" (inner-value))
-          ;; The window's keyboard goes elsewhere while something is composed: it is dropped,
-          ;; and nothing takes text.
-          (compose screen :started "か")
-          (key screen #\Tab :shift)
-          (assert-false (search "か" (text-in screen :running)) (text-in screen :running))
-          (assert-false (text-input-rect screen))
-          (assert-equal "ab日" (inner-value)))))))
+          ;; A press in the inner field commits what is composed there, and the pane has
+          ;; nothing left to commit when the keyboard goes.
+          (flet ((press-inner ()
+                   (let ((mx (+ px (* 2 (+ x (/ w 2))))) (my (+ py (* 2 (+ y (/ h 2))))))
+                     (pointer screen :move mx my)
+                     (pointer screen :down mx my :button 0 :buttons 1)
+                     (pointer screen :up mx my :button 0)
+                     (draw screen))))
+            (compose screen :started "き")
+            (press-inner)
+            (assert-equal "ab日き" (inner-value))
+            (key screen #\Tab :shift)
+            (assert-equal "ab日き" (inner-value))
+            ;; The window's keyboard goes elsewhere while something is composed: it is kept in
+            ;; the inner app's field, and nothing takes text.
+            (press-inner)
+            (compose screen :started "か")
+            (key screen #\Tab :shift)
+            (assert-false (text-input-rect screen))
+            (assert-equal "ab日きか" (inner-value))))))))
 
 ;;; --- a tree in a view ---
 
@@ -6877,7 +7716,7 @@ two values, or NIL."
     ;; SBCL reports an error in a macro's expansion as a condition of its own, which is not an
     ;; ERROR, so every condition is heard but the compiler's notes on speed.
     (handler-bind ((condition (lambda (condition)
-                                (unless (typep condition 'sb-ext:compiler-note)
+                                (unless (typep condition #+sbcl 'sb-ext:compiler-note #+ecl 'c:compiler-note)
                                   (push (princ-to-string condition) said)
                                   (when (typep condition 'warning)
                                     (muffle-warning condition))))))
@@ -6894,6 +7733,10 @@ two values, or NIL."
               (assert-true (some (lambda (s) (search why s :test #'char-equal)) said) why said)))
   ;; Wiring that fits says nothing.
   (assert-equal '() (compiling '(lambda () (view t-login (button :go :on-press (print 1)))))))
+
+(defvar *held-wiring* nil
+  "Code that wires a view, held while a test needs it to be: a special variable, which the garbage
+collector sees, where a local one that is not used again may not be.")
 
 (define-test a-view-file-compiles-while-code-loaded-before-does-not-fit-it ()
   ;; A view saved in the designer, its file compiled again (by ASDF, say) while code that wired the
@@ -6922,18 +7765,16 @@ two values, or NIL."
       (dolist (file (list source fasl))
         (when (probe-file file) (delete-file file))))))
 
-(defvar *held-wiring* nil
-  "Code that wires a view, held while a test needs it to be: a special variable, which the garbage
-collector sees, where a local one that is not used again may not be.")
-
 (defun wiring-compiled-elsewhere (form)
   "FORM compiled on a thread of its own, and the function returned. Compiled on this thread, what the
 compiler made can stay on its stack, where the garbage collector takes it to be held."
-  (sb-thread:join-thread
-   (sb-thread:make-thread (lambda ()
-                            (handler-bind ((warning #'muffle-warning))
-                              (compile nil form))))))
+  (flet ((wire ()
+           (handler-bind ((warning #'muffle-warning))
+             (compile nil form))))
+    #+sbcl (sb-thread:join-thread (sb-thread:make-thread #'wire))
+    #+ecl (mp:process-join (mp:process-run-function "wiring" #'wire))))
 
+#+sbcl                                  ; ECL's collector is conservative, so what is let go of may stay
 (define-test wiring-of-code-compiled-again-is-forgotten-and-of-code-still-held-is-not ()
   ;; Code that wired :gone, compiled again without it: once the old code is gone, a view without
   ;; :gone fits. While the old code is held (it could still run), it does not.
@@ -7014,7 +7855,7 @@ compiler made can stay on its stack, where the garbage collector takes it to be 
     (setf *seen-window* (this-window))
     (label "Mine" :id :mine)))
 
-#+(or darwin linux)
+#+(and sbcl (or darwin linux))
 
 (define-test an-app-names-its-own-window ()
   ;; The window a host draws in is the host, as OPEN-WINDOW returns it, so what the app sees in its
@@ -7037,7 +7878,7 @@ compiler made can stay on its stack, where the garbage collector takes it to be 
 
 ;;; --- the Linux host ---
 
-#+linux
+#+(and linux sbcl)
 (defun make-photographed ()
   (let ((photo (load-image (asdf:system-relative-pathname "almighty-bolt/tests"
                                                           "t/fixtures/images/test-image@2x.png"))))
@@ -7047,7 +7888,7 @@ compiler made can stay on its stack, where the garbage collector takes it to be 
           (image photo :id :photo :width 40 :height 40)
           (label "Under it" :id :caption))))))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test a-frame-run-by-the-linux-host-is-drawn-into-its-target-and-is-what-a-screenshot-shows ()
   ;; The host's own frame, as the benchmarks run it: built, given a target, drawn. A screenshot is the
@@ -7069,18 +7910,18 @@ compiler made can stay on its stack, where the garbage collector takes it to be 
                          :thereis (/= (aref drawn i) (aref drawn 0)))))
     (device:release-offscreen-target target)))
 
-#+(or darwin linux)
+#+(and sbcl (or darwin linux))
 
 (defvar *compositions-ended* 0
   "How many times a host has told its input method that a composition is over.")
 
-#+(or darwin linux)
+#+(and sbcl (or darwin linux))
 
 (defmethod host:end-text-composition :before (host)
   (declare (ignore host))
   (incf *compositions-ended*))
 
-#+(or darwin linux)
+#+(and sbcl (or darwin linux))
 
 (defun make-composing-in-a-pane ()
   (let ((inner (lambda () (make-composing))))
@@ -7088,10 +7929,10 @@ compiler made can stay on its stack, where the garbage collector takes it to be 
       (column (:id :page :fill t :cross-align :stretch)
         (setf *inner* (app-pane inner :id :running :flex 1))))))
 
-#+(or darwin linux)
+#+(and sbcl (or darwin linux))
 
 (define-test the-input-method-is-told-when-another-field-takes-the-keyboard ()
-  ;; The field left behind drops what was being composed in it. The input method has to as well, or
+  ;; The field left behind keeps what was being composed in it. The input method has to drop it, or
   ;; it goes on with it in the other one.
   (loop :for (constructor pane) :in '((make-composing nil) (make-composing-in-a-pane t))
         :do (let ((host (make-drawing-host :capacity 8192 :scale 1)))
@@ -7131,6 +7972,16 @@ compiler made can stay on its stack, where the garbage collector takes it to be 
                 (assert-eql 0 (told nil) constructor)
                 (assert-eql 0 (told (pointer-on :up :second)) constructor)
                 (assert-eql 0 (click :second) constructor)
+                ;; A press in the field that composes ends the composition too.
+                (assert-eql 0 (told (core:make-composition-event :timestamp 0 :kind :started
+                                                                 :text "a"))
+                            constructor)
+                (assert-eql 1 (click :second) constructor)
+                (assert-eql 0 (click :second) constructor)
+                (assert-eql 1 (click :notes) constructor)
+                (assert-eql 0 (told (core:make-composition-event :timestamp 0 :kind :started
+                                                                 :text "a"))
+                            constructor)
                 (assert-eql 1 (click :notes) constructor)))))
 
 ;;; --- inspection (runtime picking and outlines) ---
@@ -7769,11 +8620,11 @@ the frames that follow: what the host's press does."
 ;;; signature says fails here. What Orca does with them is for a person to try. The numbers are
 ;;; atspi-constants.h's.
 
-#+linux
+#+(and linux sbcl)
 
 (defparameter *atspi-root* "/org/a11y/atspi/accessible/root")
 
-#+linux
+#+(and linux sbcl)
 
 (defun atspi-ask-all (reader path interface member &rest arguments)
   "What MEMBER of INTERFACE on PATH answers, as a list, or :GONE if there is nothing to answer."
@@ -7783,30 +8634,30 @@ the frames that follow: what the host's press does."
                     member arguments)
     (if signature (dbus:marshalled signature values) :gone)))
 
-#+linux
+#+(and linux sbcl)
 
 (defun atspi-ask (reader path interface member &rest arguments)
   (let ((answer (apply #'atspi-ask-all reader path interface member arguments)))
     (if (eq answer :gone) :gone (first answer))))
 
-#+linux
+#+(and linux sbcl)
 
 (defun atspi-says (reader path property &optional (interface "Accessible"))
   "The PROPERTY of INTERFACE on PATH."
   (atspi-ask reader path "org.freedesktop.DBus.Properties" "Get"
              (format nil "org.a11y.atspi.~a" interface) property))
 
-#+linux
+#+(and linux sbcl)
 
 (defun atspi-children (reader path)
   (mapcar #'second (atspi-ask reader path "Accessible" "GetChildren")))
 
-#+linux
+#+(and linux sbcl)
 
 (defun atspi-window (reader)
   (first (atspi-children reader *atspi-root*)))
 
-#+linux
+#+(and linux sbcl)
 
 (defun atspi-find (reader property value)
   "The first object under the window's whose PROPERTY is VALUE."
@@ -7818,28 +8669,28 @@ the frames that follow: what the host's press does."
     (search-in (atspi-window reader))
     nil))
 
-#+linux
+#+(and linux sbcl)
 
 (defun atspi-named (reader id)
   "The object whose AccessibleId is ID's."
   (atspi-find reader "AccessibleId" (string-downcase (princ-to-string id))))
 
-#+linux
+#+(and linux sbcl)
 
 (defun atspi-role (reader path)
   (atspi-ask reader path "Accessible" "GetRole"))
 
-#+linux
+#+(and linux sbcl)
 
 (defun atspi-state-p (reader path bit)
   (logbitp (mod bit 32) (nth (floor bit 32) (atspi-ask reader path "Accessible" "GetState"))))
 
-#+linux
+#+(and linux sbcl)
 
 (defun atspi-actions (reader path)
   (mapcar #'first (atspi-ask reader path "Action" "GetActions")))
 
-#+linux
+#+(and linux sbcl)
 
 (defun atspi-do (reader path action)
   "Do the action called ACTION: true if it was done."
@@ -7847,17 +8698,17 @@ the frames that follow: what the host's press does."
              (or (position action (atspi-actions reader path) :test #'equal)
                  (error "~a has no action ~a." (atspi-says reader path "Name") action))))
 
-#+linux
+#+(and linux sbcl)
 
 (defun atspi-text (reader path)
   (atspi-ask reader path "Text" "GetText" 0 -1))
 
-#+linux
+#+(and linux sbcl)
 
 (defun atspi-extents (reader path &optional (coordinates 1))
   (atspi-ask reader path "Component" "GetExtents" coordinates))
 
-#+linux
+#+(and linux sbcl)
 
 (defun atspi-events (reader &optional member)
   "The events since this was last asked, oldest first, each (path member detail number value), of
@@ -7867,7 +8718,7 @@ MEMBER if it is given."
         (remove member events :key #'second :test-not #'equal)
         events)))
 
-#+linux
+#+(and linux sbcl)
 
 (defun call-with-atspi-reader (screen function)
   "Call FUNCTION with a reader of SCREEN whose bridge is AT-SPI's, as the Linux host makes it, which
@@ -7903,12 +8754,12 @@ says that a screen reader runs and notes the events."
       (setf (screen-after-draw screen) nil)
       (atspi:release-bridge application bridge))))
 
-#+linux
+#+(and linux sbcl)
 
 (defmacro with-atspi-reader ((reader screen) &body body)
   `(call-with-atspi-reader ,screen (lambda (,reader) ,@body)))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test atspi-reads-the-counter-as-a-window-with-a-label-and-a-button ()
   (let ((screen (show 'counter:make-counter)))
@@ -7941,7 +8792,7 @@ says that a screen reader runs and notes the events."
           (assert-equal 1 (atspi-ask reader button "Accessible" "GetIndexInParent"))
           (assert-equal button (second (atspi-ask reader window "Accessible" "GetChildAtIndex" 1))))))))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test a-click-over-atspi-presses-the-button-and-tells-what-the-count-says ()
   (let ((screen (show 'counter:make-counter)))
@@ -7959,7 +8810,7 @@ says that a screen reader runs and notes the events."
                             (list (atspi-window reader) "Announcement" "" 1 "1"))
                       (atspi-events reader))))))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test atspi-has-each-element-where-its-widget-is ()
   (let ((screen (show 'counter:make-counter)))
@@ -7978,7 +8829,7 @@ says that a screen reader runs and notes the events."
             (assert-equal window (at 300 500))
             (assert-equal "/org/a11y/atspi/null" (at 5000 5000))))))))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test atspi-keeps-the-same-paths-from-frame-to-frame-and-reload-to-reload ()
   (let ((screen (show 'counter:make-counter)))
@@ -8007,7 +8858,7 @@ says that a screen reader runs and notes the events."
         (label "Third" :id :third))
       (label "Last" :id :last))))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test atspi-takes-children-away-from-the-last-so-each-index-still-holds ()
   (let* ((*chips-shown* t)
@@ -8027,7 +8878,7 @@ says that a screen reader runs and notes the events."
         (assert-equal :gone (atspi-ask reader second "Accessible" "GetRole"))
         (assert-equal :gone (atspi-ask reader third "Accessible" "GetRole"))))))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test a-disabled-button-says-so-over-atspi-and-refuses-to-be-clicked ()
   (let ((screen (show 'make-disabled)))
@@ -8039,7 +8890,7 @@ says that a screen reader runs and notes the events."
         (assert-false (atspi-do reader button "click"))
         (assert-equal '() (atspi-events reader))))))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test an-element-whose-widget-went-away-is-gone-from-atspi-which-is-told ()
   (let ((screen (show 'make-vanishing)))
@@ -8059,7 +8910,7 @@ says that a screen reader runs and notes the events."
                                                      (equal there (second (fifth event)))))
                                 changes)))))))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test atspi-reads-a-field-and-check-boxes-and-edits-the-field ()
   (let ((screen (show 'todo:make-todo)))
@@ -8107,7 +8958,7 @@ says that a screen reader runs and notes the events."
         ;; Not a field: it is not edited.
         (assert-eq :gone (atspi-ask reader read-me "EditableText" "SetTextContents" "no"))))))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test atspi-gives-a-field-the-keyboard-and-tells-where-the-keyboard-is ()
   (let ((screen (show 'todo:make-todo)))
@@ -8120,7 +8971,7 @@ says that a screen reader runs and notes the events."
         (assert-true (member (list field "StateChanged" "focused" 1 0) (atspi-events reader) :test #'equal))
         (assert-false (atspi-ask reader (atspi-named reader 1) "Component" "GrabFocus"))))))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test atspi-reads-a-switch-a-spinner-and-a-choice-and-picks-an-option ()
   (let ((screen (show 'make-settings)))
@@ -8156,7 +9007,7 @@ says that a screen reader runs and notes the events."
               (assert-equal (list (- x left) (- y top) width height)
                             (atspi-extents reader (third options) 2)))))))))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test atspi-reads-and-sets-a-slider-and-reads-a-progress-bar ()
   (let ((screen (show 'make-gallery)))
@@ -8183,7 +9034,7 @@ says that a screen reader runs and notes the events."
           (assert-eq :gone (atspi-ask reader progress "org.freedesktop.DBus.Properties" "Set"
                                       "org.a11y.atspi.Value" "CurrentValue" 1d0)))))))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test atspi-opens-a-dropdown-and-chooses-a-row-of-its-menu ()
   (let ((screen (show 'make-picker)))
@@ -8210,7 +9061,7 @@ says that a screen reader runs and notes the events."
         (assert-equal "Large" (atspi-text reader size))
         (assert-true (atspi-state-p reader size 5))))))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test atspi-opens-a-menu-button-and-shows-a-context-menu ()
   (let ((screen (show 'make-actions)))
@@ -8231,7 +9082,7 @@ says that a screen reader runs and notes the events."
         (assert-true (atspi-do reader (atspi-find reader "Name" "Paste") "click"))
         (assert-equal "Paste" (atspi-says reader (atspi-named reader :last) "Name"))))))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test atspi-gives-a-tooltip-as-the-description-of-its-widget ()
   (let ((screen (show 'make-tips)))
@@ -8240,7 +9091,7 @@ says that a screen reader runs and notes the events."
       (assert-equal "Not now" (atspi-says reader (atspi-named reader :locked) "Description"))
       (assert-equal "" (atspi-says reader (atspi-named reader :no-tip) "Description")))))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test atspi-hears-live-texts-and-which-window-has-the-keyboard ()
   (let ((screen (show 'make-notices)))
@@ -8261,7 +9112,7 @@ says that a screen reader runs and notes the events."
         (atspi:window-focus (reader-view reader) (reader-bridge reader) t)
         (assert-equal '() (atspi-events reader))))))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test atspi-reads-the-menu-bar-drawn-in-the-window-and-works-it ()
   (let ((screen (show-with-a-menu-bar)))
@@ -8276,7 +9127,7 @@ says that a screen reader runs and notes the events."
           (assert-true (atspi-do reader (atspi-find reader "Name" "Open") "click"))
           (assert-equal "Open" (said screen)))))))
 
-#+linux
+#+(and linux sbcl)
 
 (defun atspi-focused (reader)
   "The names of what the events say took the keyboard, oldest first."
@@ -8284,7 +9135,7 @@ says that a screen reader runs and notes the events."
         :when (and (equal detail "focused") (= number 1))
           :collect (atspi-says reader path "Name")))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test atspi-follows-the-keyboard-through-an-open-menu-and-a-choice ()
   ;; What Orca reads as a person arrows through them.
@@ -8321,7 +9172,7 @@ says that a screen reader runs and notes the events."
         (assert-true (atspi-state-p reader (second options) 12))
         (assert-false (atspi-state-p reader (first options) 12))))))
 
-#+linux
+#+(and linux sbcl)
 
 (define-test a-closed-window-has-nothing-for-atspi ()
   (let ((screen (show 'counter:make-counter))
@@ -8603,3 +9454,24 @@ says that a screen reader runs and notes the events."
                   (almighty-bolt/ui/immediate:immediate-app-ui (screen-app screen))
                   (+ x 1) (+ y 1))))))))
     (assert-eql (breaks 1) (breaks 10))))
+
+(define-test a-script-with-typed-text-is-written-as-any-lisp-reads-it ()
+  (let ((written (with-output-to-string (stream)
+                   (core:write-script
+                    (core:make-script :header '(:app :editor)
+                                      :entries (list (list 0 (list :text :text (coerce "line 0 " 'base-string)))))
+                    stream))))
+    (assert-false (search "#A" written) written)
+    (assert-true (search "(:text :text \"line 0 \")" written) written)))
+
+(define-test a-display-list-hashes-alike-in-any-lisp ()
+  ;; The expected value is what SBCL's 64-bit arithmetic gave for these rectangles.
+  (let ((list (core:make-display-list :capacity 1024))
+        (state 12345))
+    (flet ((next (limit)
+             (setf state (mod (+ (* state 1103515245) 12345) 2147483648))
+             (mod (ash state -8) limit)))
+      (dotimes (i 500)
+        (core:push-rect list (float (next 1000) 1f0) (float (next 1000) 1f0)
+                        (float (next 100) 1f0) (float (next 100) 1f0) (next 4000000000))))
+    (assert-eql 4303603394451512863 (core:display-list-hash list))))

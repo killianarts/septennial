@@ -1,6 +1,7 @@
 (defpackage #:almighty-bolt/ui/ui
   (:use #:cl)
-  (:local-nicknames (#:hash #:almighty-bolt/ui/hash)
+  (:local-nicknames (#:compat #:almighty-bolt/compat)
+                    (#:hash #:almighty-bolt/ui/hash)
                     (#:box #:almighty-bolt/ui/box)
                     (#:core #:almighty-bolt/internals))
   (:export #:*drawing-view*
@@ -91,6 +92,7 @@
            #:ui-last-list
            #:ui-saved-geometry
            #:ui-tab-pending
+           #:ui-tabbed-to
            #:rect
            #:make-rect
            #:rect-x
@@ -108,6 +110,24 @@
            #:hit-focusable
            #:hit-moves
            #:hit-layer
+           #:hit-keeps-drag
+           #:hit-reaches
+           ;; Fingers (see "a finger" below).
+           #:ui-touch-p
+           #:ui-touch-target
+           #:ui-touches
+           #:ui-drag-claim
+           #:back-swipes-p
+           #:holds-press-p
+           #:take-back
+           #:ui-back
+           #:ui-back-key
+           #:ui-input-traits
+           #:take-drag-delta
+           #:take-drag-release
+           #:drag-scrolls
+           #:drag-moving-p
+           #:drag-wheel-lines
            #:ui-modal-layer
            #:duplicate-id
            #:duplicate-id-id
@@ -127,6 +147,7 @@
            #:consume-release
            #:consume-secondary-press
            #:consume-key
+           #:plain-keys
            #:consume-wheel
            #:rect-of
            #:rect-contains-p
@@ -168,7 +189,36 @@ pointer has gone far enough from there; DROPPING in the frame it is let go of, w
   (focusable nil)
   (moves nil)
   ;; The key of the float it is in, or 0 for the screen.
-  (layer 0 :type fixnum))
+  (layer 0 :type fixnum)
+  ;; True of one that takes every drag that begins on it, which a finger therefore does not scroll.
+  (keeps-drag nil)
+  ;; True of a control, which a finger reaches from a little way off if it is small.
+  (reaches nil))
+
+(defconstant +touch-slop+ 10f0 "How far a finger goes before it is dragging.")
+(defconstant +press-delay-ns+ 150000000 "How long a finger rests on what scrolls before it presses.")
+(defconstant +long-press-ns+ 500000000 "How long a finger is held still for a long press.")
+(defconstant +multi-tap-ns+ 300000000 "How soon after a tap another is the second of a pair.")
+(defconstant +multi-tap-slop+ 40f0 "How near.")
+
+(defstruct (finger (:constructor make-finger (id start-x start-y start-ns &aux (last-y start-y))))
+  (id 0 :type fixnum :read-only t)
+  (start-x 0f0 :type single-float :read-only t)
+  (start-y 0f0 :type single-float :read-only t)
+  (start-ns 0 :type integer :read-only t)
+  ;; :PENDING (the press waits), :PRESSED, or :CLAIMED (it scrolls).
+  (phase :pending :type (member :pending :pressed :claimed))
+  ;; True once it has gone further than a tap does, and what it is for is known.
+  (decided nil)
+  ;; True while what it moves goes sideways (a drag from the left edge that goes back), and then
+  ;; LAST-Y and the samples are across the screen, not down it.
+  (across nil)
+  ;; The key of what takes a long press where it began, or 0.
+  (holds 0 :type fixnum)
+  ;; Where it was last, while it scrolls.
+  (last-y 0f0 :type single-float)
+  ;; Where it was and when, newest first: what a fling's speed is taken from.
+  (samples '() :type list))
 
 (defconstant +nowhere+ -1000f0
   "The pointer's x and its y while it is not in the window.")
@@ -203,6 +253,33 @@ pointer has gone far enough from there; DROPPING in the frame it is let go of, w
   (wheel-dy 0f0 :type single-float)
   ;; Which way the trackpad gesture in progress is going, so that a swipe goes one way.
   (wheel-lock (core:make-axis-lock))
+  ;; The fingers (see below). TOUCH-P is true while the pointer is a finger or a stylus, and
+  ;; TOUCH-TARGET is how large a control is to one. FINGER is the one that is the pointer, or NIL.
+  (touch-p nil)
+  (touch-target 44f0 :type single-float)
+  (finger nil)
+  ;; What the fingers did to canvases this frame, each (KEY ID KIND X Y), and which canvas each
+  ;; finger began on, each (ID . KEY).
+  (touches '() :type list)
+  (canvas-fingers '() :type list)
+  ;; What a finger scrolls (its key, or 0), how far down it has gone since that was last taken up,
+  ;; and its speed when it lifted in this frame, or NIL.
+  (drag-claim 0 :type fixnum)
+  (drag-delta 0f0 :type single-float)
+  (drag-release nil)
+  ;; True if the finger lifted in this frame: the pointer is nowhere after it.
+  (lifted nil)
+  ;; The last tap, and how many came one after another.
+  (tap-ns 0 :type integer)
+  (tap-x 0f0 :type single-float)
+  (tap-y 0f0 :type single-float)
+  (taps 0 :type fixnum)
+  ;; The system's back gesture, as the frame's event, and the Escape it became if it went through.
+  (back nil)
+  (back-key nil)
+  ;; The input traits last given to the software keyboard, kept so that a field that stays the same
+  ;; makes none anew.
+  (input-traits nil)
   ;; Events that have arrived and not been looked at yet, oldest first.
   (queue '() :type list)
   ;; The widget the pointer is over, the one a press began on, the one with the keyboard.
@@ -234,6 +311,8 @@ pointer has gone far enough from there; DROPPING in the frame it is let go of, w
   ;; pane of it is made again too.
   (made-again 0 :type fixnum)
   (tab-pending nil)
+  ;; The widget Tab or Shift-Tab has just brought the keyboard to, until it has seen so, or 0.
+  (tabbed-to 0 :type fixnum)
   ;; True if the keyboard is where it is because the pointer pressed there (a field), so that
   ;; a press anywhere else takes it away; a button the keyboard went to by Tab keeps it.
   (click-focused nil)
@@ -270,8 +349,8 @@ pointer has gone far enough from there; DROPPING in the frame it is let go of, w
   ;; in it.
   (modal-layer 0 :type fixnum)
   ;; What the frame described, and what the last presented one did, to be compared.
-  (frame-layout-hash 0 :type (unsigned-byte 62))
-  (frame-paint-hash 0 :type (unsigned-byte 62))
+  (frame-layout-hash 0 :type compat:hash)
+  (frame-paint-hash 0 :type compat:hash)
   (last-layout-hash -1 :type fixnum)
   ;; The size and scale of the window of the last presented frame: the same description in
   ;; another window is not the same frame.
@@ -442,6 +521,9 @@ and placed as SPEC says. What is described until CLOSE-FLOAT is inside it. Retur
 box that was open, which CLOSE-FLOAT is given back."
   (let ((box (box:reset-box (next-box ui) kind))
         (open (ui-parent ui)))
+    ;; What closes when it is pressed outside of closes on back too.
+    (when (and (member kind '(:catcher :scrim)) (ui-context ui))
+      (setf (core:context-takes-back-p (ui-context ui)) t))
     (setf (box:box-id box) id
           (box:box-data box) spec
           (box:box-inert box) (plusp (ui-inert ui))
@@ -463,7 +545,9 @@ box that was open, which CLOSE-FLOAT is given back."
   "Get UI ready for the interface to be described: no boxes yet. Nothing takes text input until
 something described says so (an editable text with the keyboard, a canvas that paints a caret)."
   (when context
-    (setf (core:context-text-input-p context) nil)
+    (setf (core:context-text-input-p context) nil
+          (core:context-input-traits context) nil
+          (core:context-takes-back-p context) nil)
     ;; Kept through the builds of one frame: a pane says it in the build that draws its app.
     (when (<= (core:context-build-number context) 1)
       (setf (core:context-text-input-moved context) nil)))
@@ -541,9 +625,22 @@ over nothing in particular is not, and everything that a widget could use is."
      (when (eq (core:key-event-kind event) :down)
        (enqueue ui event)
        t))
-    ((or core:text-input-event core:composition-event core:menu-event)
+    ((or core:text-input-event core:composition-event core:edit-event core:menu-event)
      (enqueue ui event)
      t)
+    (core:touch-event
+     (enqueue ui event)
+     ;; A finger that moves is wanted while it is the pointer, or a canvas follows it.
+     (or (not (eq (core:touch-event-kind event) :moved))
+         (let ((id (core:touch-event-id event))
+               (finger (ui-finger ui)))
+           (or (null finger) (eql id (finger-id finger))
+               (and (assoc id (ui-canvas-fingers ui)) t)))))
+    (core:back-gesture-event
+     (enqueue ui event)
+     t)
+    (core:lifecycle-event
+     (eq (core:lifecycle-event-state event) :foreground))
     (t nil)))
 
 (defun enqueue (ui event)
@@ -553,15 +650,47 @@ over nothing in particular is not, and everything that a widget could use is."
   (and (<= (hit-x hit) x) (< x (+ (hit-x hit) (hit-w hit)))
        (<= (hit-y hit) y) (< y (+ (hit-y hit) (hit-h hit)))))
 
-(defun compute-hot-at (ui x y)
-  "The key of the topmost box of the last presented frame that takes the pointer at X, Y, or
-0. Does not change anything."
+(defun hit-at (ui x y)
+  "The topmost hit of the last presented frame that X, Y is in, or NIL."
   (let ((hits (ui-hits ui)))
     (loop :for i :from (1- (ui-hit-count ui)) :downto 0
           :do (let ((hit (aref hits i)))
                 (when (inside-p hit x y)
-                  (return-from compute-hot-at (hit-key hit)))))
-    0))
+                  (return-from hit-at hit))))
+    nil))
+
+(defun reach-hit (ui x y exact)
+  "A finger is wider than a point. The hit that X, Y reaches though it is not in it: of those smaller
+than a finger's target whose target, grown round them, holds the point, the nearest. EXACT is the hit
+the point is in, or NIL: one it reaches is taken only in the same layer."
+  (let ((hits (ui-hits ui))
+        (target (ui-touch-target ui))
+        (nearest nil)
+        (distance 0f0))
+    (loop :for i :from (1- (ui-hit-count ui)) :downto 0
+          :do (let ((hit (aref hits i)))
+                (when (and (hit-reaches hit)
+                           (plusp (hit-w hit)) (plusp (hit-h hit))
+                           (or (null exact) (= (hit-layer hit) (hit-layer exact))))
+                  (let ((grow-x (max 0f0 (/ (- target (hit-w hit)) 2f0)))
+                        (grow-y (max 0f0 (/ (- target (hit-h hit)) 2f0))))
+                    (when (and (<= (- (hit-x hit) grow-x) x) (< x (+ (hit-x hit) (hit-w hit) grow-x))
+                               (<= (- (hit-y hit) grow-y) y) (< y (+ (hit-y hit) (hit-h hit) grow-y)))
+                      (let ((away (+ (max 0f0 (- (hit-x hit) x) (- x (hit-x hit) (hit-w hit)))
+                                     (max 0f0 (- (hit-y hit) y) (- y (hit-y hit) (hit-h hit))))))
+                        (when (or (null nearest) (< away distance))
+                          (setf nearest hit
+                                distance away))))))))
+    nearest))
+
+(defun compute-hot-at (ui x y)
+  "The key of the topmost box of the last presented frame that takes the pointer at X, Y, or
+0. For a finger, a control near it is taken where it is in nothing but a container. Does not change
+anything."
+  (let ((hit (hit-at ui x y)))
+    (when (and (ui-touch-p ui) (or (null hit) (not (hit-reaches hit))))
+      (setf hit (or (reach-hit ui x y hit) hit)))
+    (if hit (hit-key hit) 0)))
 
 (defun moves-at-p (ui x y)
   (let ((hits (ui-hits ui)))
@@ -580,13 +709,391 @@ over nothing in particular is not, and everything that a widget could use is."
     (core:pointer-event (member (core:pointer-event-kind event) '(:move :enter :leave)))
     (core:wheel-event t)))
 
+;;; Tab moves the keyboard with nothing held, or Shift alone. With anything else it is a key like any
+;;; other, which the app may hear: Option-Tab is what window switchers use on a Mac, and Control-Tab
+;;; is what programs use to go between their tabs.
+
+(defun focus-key-p (event)
+  "True if the key EVENT is one that moves the keyboard: Tab or Shift-Tab."
+  (and (eql (core:key-event-logical-key event) #\Tab)
+       (core:plain-modifiers-p (core:key-event-modifiers event))))
+
+;;; --- a finger ---
+;;;
+;;; The first finger down is the pointer: it presses, drags and releases as a mouse's primary button
+;;; does, so that every widget answers to it. Three things differ. A finger that lifts leaves nothing
+;;; hovered. A finger that is taken away (:CANCELLED) releases nothing. And where what is under it can
+;;; be scrolled, the press waits: a finger that goes on up or down scrolls, and no widget is pressed;
+;;; one that lifts, rests or goes sideways presses. Other fingers are for canvases that ask for them.
+
+(defgeneric drag-scrolls (state dy)
+  (:documentation "What a finger that goes DY points down the screen can do to the widget whose state
+is STATE: :CAN if it can scroll that way, :END if it scrolls but is at that end, or NIL if it does not
+scroll; :FIRST if it can and goes before anything inside it. With DY zero, what it can do either
+way, or NIL.")
+  (:method (state dy)
+    (declare (ignore state dy))
+    nil))
+
+(defgeneric drag-moving-p (state)
+  (:documentation "True while STATE's scrolling goes on by itself: a finger put on it stops it.")
+  (:method (state)
+    (declare (ignore state))
+    nil))
+
+(defgeneric drag-wheel-lines (state dy)
+  (:documentation "For what scrolls by the wheel only: the wheel's lines that a finger's DY points
+are. NIL for what follows the finger itself (TAKE-DRAG-DELTA).")
+  (:method (state dy)
+    (declare (ignore state dy))
+    nil))
+
+(defun scroll-under (ui x y dy)
+  "The key of what scrolls at X, Y for a finger going DY down the screen: what says it goes first,
+else the innermost that can go that way, else the innermost that scrolls at all, else 0."
+  (let ((hits (ui-hits ui))
+        (layer nil)
+        (can 0)
+        (at-end 0))
+    (loop :for i :from (1- (ui-hit-count ui)) :downto 0
+          :do (let ((hit (aref hits i)))
+                (when (inside-p hit x y)
+                  (unless layer (setf layer (hit-layer hit)))
+                  (when (= (hit-layer hit) layer)
+                    (let ((state (gethash (hit-key hit) (ui-states ui))))
+                      (when state
+                        (case (drag-scrolls state dy)
+                          ;; What says it goes before whatever is inside it.
+                          (:first (return-from scroll-under (hit-key hit)))
+                          (:can (when (zerop can) (setf can (hit-key hit))))
+                          (:end (when (zerop at-end) (setf at-end (hit-key hit)))))))))))
+    (if (zerop can) at-end can)))
+
+(defun moving-under (ui x y)
+  "The key of what at X, Y is scrolling by itself, or 0."
+  (let ((key (scroll-under ui x y 0f0)))
+    (if (and (/= key 0) (drag-moving-p (gethash key (ui-states ui))))
+        key
+        0)))
+
+(defgeneric back-swipes-p (state)
+  (:documentation "True if a finger that comes from the left edge over the widget whose state is
+STATE goes back with it.")
+  (:method (state)
+    (declare (ignore state))
+    nil))
+
+(defconstant +edge-reach+ 28f0 "How near the left edge a finger that goes back begins.")
+
+(defun back-swipe-under (ui x y)
+  "The key of what goes back for a finger that began at X, Y, the left edge, or 0."
+  (let ((hits (ui-hits ui))
+        (layer nil))
+    (loop :for i :from (1- (ui-hit-count ui)) :downto 0
+          :do (let ((hit (aref hits i)))
+                (when (inside-p hit x y)
+                  (unless layer (setf layer (hit-layer hit)))
+                  (when (= (hit-layer hit) layer)
+                    (let ((state (gethash (hit-key hit) (ui-states ui))))
+                      (when (and state (back-swipes-p state))
+                        (return-from back-swipe-under (hit-key hit))))))))
+    0))
+
+(defgeneric holds-press-p (state)
+  (:documentation "True if a finger held still over the widget whose state is STATE is a secondary
+press there, as a context menu's area takes one.")
+  (:method (state)
+    (declare (ignore state))
+    nil))
+
+(defun holder-under (ui x y)
+  "The key of the innermost thing under X, Y that takes a long press, or 0."
+  (let ((hits (ui-hits ui))
+        (layer nil))
+    (loop :for i :from (1- (ui-hit-count ui)) :downto 0
+          :do (let ((hit (aref hits i)))
+                (when (inside-p hit x y)
+                  (unless layer (setf layer (hit-layer hit)))
+                  (when (= (hit-layer hit) layer)
+                    (let ((state (gethash (hit-key hit) (ui-states ui))))
+                      (when (and state (holds-press-p state))
+                        (return-from holder-under (hit-key hit))))))))
+    0))
+
+(defun keeps-drag-at-p (ui x y)
+  "True if what is at X, Y takes every drag that begins on it: a canvas, a splitter."
+  (let ((hit (hit-at ui x y)))
+    (and hit (hit-keeps-drag hit))))
+
+(defun finger-press (ui finger)
+  "The press that FINGER makes, now that it is one."
+  (setf (finger-phase finger) :pressed
+        (ui-down ui) t
+        (ui-pressed ui) t
+        (ui-click-count ui) (ui-taps ui)
+        (ui-press-modifiers ui) 0))
+
+(defun claim-drag (ui finger key y)
+  "FINGER, at Y, scrolls the widget KEY from here on: whatever it pressed is let go of, and is not
+clicked."
+  (setf (finger-phase finger) :claimed
+        (finger-decided finger) t
+        (finger-last-y finger) y
+        (ui-drag-claim ui) key
+        (ui-drag-delta ui) 0f0
+        (ui-drag-release ui) nil
+        (ui-active ui) 0
+        (ui-pressed ui) nil
+        (ui-drag ui) nil))
+
+(defun note-sample (finger y ns)
+  (let ((samples (cons (cons ns y) (finger-samples finger))))
+    (when (nthcdr 8 samples)
+      (setf (cdr (nthcdr 7 samples)) nil))
+    (setf (finger-samples finger) samples)))
+
+(defun finger-speed (finger ns)
+  "How fast FINGER, lifted at NS, was going down the screen, in points a second: from where it was in
+the tenth of a second before, and nothing if it had come to rest."
+  (let ((samples (finger-samples finger)))
+    (if (or (null samples) (> (- ns (car (first samples))) 40000000))
+        0f0
+        (let* ((newest (first samples))
+               (oldest newest))
+          (dolist (sample (rest samples))
+            (when (<= (- ns (car sample)) 100000000)
+              (setf oldest sample)))
+          (if (= (car newest) (car oldest))
+              0f0
+              (float (/ (* (- (cdr newest) (cdr oldest)) 1d9) (- (car newest) (car oldest))) 1f0))))))
+
+(defun note-canvas-finger (ui event x y)
+  "Keep what EVENT, a finger's, is to a canvas it began on, for the canvas to read."
+  (let* ((id (core:touch-event-id event))
+         (kind (core:touch-event-kind event))
+         (mine (assoc id (ui-canvas-fingers ui))))
+    (when (eq kind :began)
+      (let ((hit (hit-at ui x y)))
+        (when (and hit (hit-keeps-drag hit))
+          (when mine
+            (setf (ui-canvas-fingers ui) (delete mine (ui-canvas-fingers ui))))
+          (setf mine (cons id (hit-key hit)))
+          (push mine (ui-canvas-fingers ui)))))
+    (when mine
+      (setf (ui-touches ui) (nconc (ui-touches ui) (list (list (cdr mine) id kind x y))))
+      (when (member kind '(:ended :cancelled))
+        (setf (ui-canvas-fingers ui) (delete mine (ui-canvas-fingers ui)))))))
+
+(defun take-touch (ui event changed-button)
+  "Take EVENT, a finger's, into the input of this frame. CHANGED-BUTTON is true if the primary button
+has changed in it already. Two values: :WAIT if the event is for the next frame, and whether the
+button has changed now."
+  (let* ((id (core:touch-event-id event))
+         (kind (core:touch-event-kind event))
+         (x (float (core:touch-event-x event) 1f0))
+         (y (float (core:touch-event-y event) 1f0))
+         (ns (core:event-timestamp event))
+         (finger (ui-finger ui))
+         (mine (and finger (eql id (finger-id finger)))))
+    (flet ((here ()
+             (setf (ui-pointer-x ui) x (ui-pointer-y ui) y)))
+      (ecase kind
+        (:began
+         (cond
+           ((and finger (not mine))
+            (note-canvas-finger ui event x y))
+           (changed-button (return-from take-touch (values :wait changed-button)))
+           (t
+            (note-canvas-finger ui event x y)
+            (let ((finger (make-finger id x y ns)))
+              (here)
+              (setf (ui-finger ui) finger
+                    (ui-lifted ui) nil
+                    (ui-touch-p ui) (not (eq (core:touch-event-pointer-kind event) :mouse))
+                    (ui-taps ui) (if (and (< (- ns (ui-tap-ns ui)) +multi-tap-ns+)
+                                          (< (abs (- x (ui-tap-x ui))) +multi-tap-slop+)
+                                          (< (abs (- y (ui-tap-y ui))) +multi-tap-slop+))
+                                     (1+ (ui-taps ui))
+                                     1)
+                    changed-button t)
+              (let ((moving (moving-under ui x y)))
+                (cond ((/= moving 0)
+                       ;; A finger put on what is still flinging stops it and clicks nothing.
+                       (setf (ui-down ui) t)
+                       (claim-drag ui finger moving y)
+                       (note-sample finger y ns))
+                      (t
+                       (when (ui-touch-p ui)
+                         (setf (finger-holds finger) (holder-under ui x y)))
+                       (cond
+                         ((and (ui-touch-p ui)
+                            (not (keeps-drag-at-p ui x y))
+                            (/= (scroll-under ui x y 0f0) 0))
+                          (note-sample finger y ns))
+                         (t (finger-press ui finger)
+                            (note-sample finger y ns))))))))))
+        (:moved
+         (cond
+           ((not mine) (note-canvas-finger ui event x y))
+           ;; The widget sees the press before the finger goes on from it.
+           ((ui-pressed ui) (return-from take-touch (values :wait changed-button)))
+           (t
+            (let* ((dx (- x (finger-start-x finger)))
+                   (dy (- y (finger-start-y finger)))
+                   (beyond (> (+ (* dx dx) (* dy dy)) (* +touch-slop+ +touch-slop+))))
+              (when (and beyond (not (finger-decided finger))
+                         ;; From the left edge of an iPhone and going right: back.
+                         (ui-touch-p ui) (ui-context ui)
+                         (eq (core:context-scroll-physics (ui-context ui)) :ios)
+                         (< (finger-start-x finger) +edge-reach+)
+                         (> dx (abs dy)))
+                (let ((key (back-swipe-under ui (finger-start-x finger) (finger-start-y finger))))
+                  (when (/= key 0)
+                    (claim-drag ui finger key x)
+                    (setf (finger-across finger) t
+                          (finger-samples finger) '()))))
+              (when (and beyond (not (finger-decided finger)))
+                (setf (finger-decided finger) t)
+                (let ((key (if (and (ui-touch-p ui)
+                                    (>= (abs dy) (abs dx))
+                                    (not (keeps-drag-at-p ui (finger-start-x finger)
+                                                          (finger-start-y finger))))
+                               (scroll-under ui (finger-start-x finger) (finger-start-y finger) dy)
+                               0)))
+                  (cond ((/= key 0)
+                         (claim-drag ui finger key y))
+                        ((eq (finger-phase finger) :pending)
+                         ;; It goes sideways, or nothing scrolls its way: it presses where it began,
+                         ;; and goes on from there in the next frame.
+                         (setf (ui-pointer-x ui) (finger-start-x finger)
+                               (ui-pointer-y ui) (finger-start-y finger))
+                         (finger-press ui finger)
+                         (return-from take-touch (values :wait t))))))
+              (note-canvas-finger ui event x y)
+              (note-sample finger (if (finger-across finger) x y) ns)
+              (here)
+              (case (finger-phase finger)
+                (:claimed
+                 (let ((at (if (finger-across finger) x y)))
+                   (incf (ui-drag-delta ui) (- at (finger-last-y finger)))
+                   (setf (finger-last-y finger) at)))
+                (:pressed (setf (ui-moved ui) t)))))))
+        (:ended
+         (cond
+           ((not mine) (note-canvas-finger ui event x y))
+           ;; A tap: the press in this frame, and the release in the next.
+           ((eq (finger-phase finger) :pending)
+            (here)
+            (finger-press ui finger)
+            (return-from take-touch (values :wait t)))
+           (changed-button (return-from take-touch (values :wait changed-button)))
+           (t
+            (note-canvas-finger ui event x y)
+            (here)
+            (setf (ui-down ui) nil
+                  changed-button t)
+            (if (eq (finger-phase finger) :claimed)
+                (setf (ui-drag-release ui) (finger-speed finger ns)
+                      (ui-tap-ns ui) 0)
+                (setf (ui-released ui) t
+                      (ui-tap-ns ui) (if (finger-decided finger) 0 ns)
+                      (ui-tap-x ui) x
+                      (ui-tap-y ui) y))
+            (setf (ui-finger ui) nil
+                  (ui-lifted ui) (ui-touch-p ui)))))
+        (:cancelled
+         (note-canvas-finger ui event x y)
+         (when mine
+           (when (eq (finger-phase finger) :claimed)
+             (setf (ui-drag-release ui) 0f0))
+           (setf (ui-active ui) 0
+                 (ui-down ui) nil
+                 (ui-pressed ui) nil
+                 (ui-released ui) nil
+                 (ui-drag ui) nil
+                 (ui-finger ui) nil
+                 (ui-tap-ns ui) 0
+                 (ui-pointer-x ui) +nowhere+
+                 (ui-pointer-y ui) +nowhere+
+                 changed-button t)))))
+    (values nil changed-button)))
+
+(defun finger-wait (ui)
+  "A finger whose press waits presses once it has rested long enough, and one held still longer over
+what takes a long press is a secondary press there; until then, ask for the frames that will see to
+it."
+  (let ((finger (ui-finger ui)))
+    (when finger
+      (let ((held (- (core:now-ns) (finger-start-ns finger)))
+            (waits nil))
+        (when (and (eq (finger-phase finger) :pending) (not (ui-pressed ui)))
+          (if (>= held +press-delay-ns+)
+              (finger-press ui finger)
+              (setf waits t)))
+        (when (and (plusp (finger-holds finger))
+                   (not (finger-decided finger))
+                   (not (eq (finger-phase finger) :claimed)))
+          (cond ((< held +long-press-ns+) (setf waits t))
+                ;; The press it made is taken back first, so that lifting it clicks nothing.
+                (t (setf (finger-phase finger) :claimed
+                         (finger-decided finger) t
+                         (ui-active ui) 0
+                         (ui-down ui) nil
+                         (ui-pressed ui) nil
+                         (ui-pointer-x ui) (finger-start-x finger)
+                         (ui-pointer-y ui) (finger-start-y finger)
+                         (ui-secondary-pressed ui) t
+                         (ui-press-modifiers ui) 0)
+                   (when (ui-context ui)
+                     (core:context-haptic (ui-context ui) :medium)))))
+        (when (and waits (ui-context ui))
+          (core:request-frame (ui-context ui)))))))
+
+(defun finger-hot (ui)
+  "What the finger makes hot: nothing while its press waits or it scrolls a container (one that scrolls
+by the wheel takes it, to be wheeled), else what COMPUTE-HOT found."
+  (let ((finger (ui-finger ui))
+        (claim (ui-drag-claim ui)))
+    (cond ((/= claim 0)
+           (let ((lines (drag-wheel-lines (gethash claim (ui-states ui)) (ui-drag-delta ui))))
+             (cond (lines
+                    (incf (ui-wheel-dy ui) lines)
+                    (setf (ui-drag-delta ui) 0f0
+                          (ui-hot ui) claim))
+                   (t (setf (ui-hot ui) 0)))))
+          ((and finger (eq (finger-phase finger) :pending))
+           (setf (ui-hot ui) 0)))))
+
+(defun take-drag-delta (ui key)
+  "The points down the screen that the finger scrolling KEY has gone since last asked, or NIL if no
+finger scrolls it."
+  (when (= (ui-drag-claim ui) key)
+    (prog1 (ui-drag-delta ui)
+      (setf (ui-drag-delta ui) 0f0))))
+
+(defun take-drag-release (ui key)
+  "If the finger that scrolled KEY lifted in this frame, how fast it was going down the screen (0 if
+it was taken away), once; else NIL."
+  (when (and (= (ui-drag-claim ui) key) (ui-drag-release ui))
+    (prog1 (ui-drag-release ui)
+      (setf (ui-drag-release ui) nil
+            (ui-drag-claim ui) 0))))
+
+;;; --- a frame's input ---
+
+(defun press-event-p (event)
+  "True for a button or a finger going down."
+  (typecase event
+    (core:pointer-event (eq (core:pointer-event-kind event) :down))
+    (core:touch-event (eq (core:touch-event-kind event) :began))))
+
 (defun begin-frame-input (ui)
   "Turn the events that have arrived into the input of this frame: where the pointer is, an
 edge for a button that went down or up, the keys, the wheel. At most one change of the
-primary button or press of another is taken a frame, and nothing that moves the pointer after
-it, so that the frame finds the pointer where the button changed, and a Tab only when no key
-was taken before it, so that what happened first is seen first; the rest wait for the next
-frame. Returns true if some were left."
+primary button or press of another is taken a frame, nothing that moves the pointer after it,
+so that the frame finds the pointer where the button changed, a Tab that moves the keyboard only
+when no key was taken before it, and a press only when no key or text was, so that what happened
+first is seen first; the rest wait for the next frame. Returns true if some were left."
   (let ((changed-button nil)
         (queue (ui-queue ui)))
     (setf (ui-pressed ui) nil
@@ -596,11 +1103,15 @@ frame. Returns true if some were left."
     (loop
       (when (null queue) (return))
       (let ((event (first queue)))
+        ;; A press takes the keyboard from a field, which has first to take what was typed in it.
+        (when (and (ui-inputs ui) (press-event-p event))
+          (return))
         (when (and (or changed-button (ui-secondary-pressed ui))
                    (moves-pointer-p event))
           (return))
         (typecase event
           (core:pointer-event
+           (setf (ui-touch-p ui) nil)
            (let ((x (float (core:pointer-event-x event) 1f0))
                  (y (float (core:pointer-event-y event) 1f0)))
              (ecase (core:pointer-event-kind event)
@@ -636,24 +1147,38 @@ frame. Returns true if some were left."
              (incf (ui-wheel-dx ui) (float dx 1f0))
              (incf (ui-wheel-dy ui) (float dy 1f0))))
           (core:key-event
-           (when (and (eql (core:key-event-logical-key event) #\Tab)
-                      (ui-keys ui))
+           (when (and (focus-key-p event) (ui-keys ui))
              (return))
-           (if (eql (core:key-event-logical-key event) #\Tab)
+           (if (focus-key-p event)
                (setf (ui-tab-pending ui) (if (core:modifier-down-p (core:key-event-modifiers event)
                                                                    core:+modifier-shift+)
                                              :backward
                                              :forward))
                (setf (ui-keys ui) (nconc (ui-keys ui) (list event))
                      (ui-inputs ui) (nconc (ui-inputs ui) (list event)))))
-          ((or core:text-input-event core:composition-event)
+          ((or core:text-input-event core:composition-event core:edit-event)
            (setf (ui-inputs ui) (nconc (ui-inputs ui) (list event))))
           (core:menu-event
-           (setf (ui-menu-chosen ui) (cons (core:menu-event-menu event) (core:menu-event-item event))))))
+           (setf (ui-menu-chosen ui) (cons (core:menu-event-menu event) (core:menu-event-item event))))
+          (core:touch-event
+           (multiple-value-bind (wait changed) (take-touch ui event changed-button)
+             (setf changed-button changed)
+             (when wait (return))))
+          (core:back-gesture-event
+           (setf (ui-back ui) event)
+           ;; A back that goes through is an Escape to what floats, which takes it as it takes the key.
+           (when (eq (core:back-gesture-event-phase event) :committed)
+             (let ((escape (core:make-key-event :timestamp (core:event-timestamp event) :kind :down
+                                                :physical-key 0 :logical-key #\Escape :modifiers 0)))
+               (setf (ui-back-key ui) escape
+                     (ui-keys ui) (nconc (ui-keys ui) (list escape))
+                     (ui-inputs ui) (nconc (ui-inputs ui) (list escape))))))))
       (pop queue))
     (setf (ui-queue ui) queue)
+    (finger-wait ui)
     (let ((before (ui-hot ui)))
       (compute-hot ui)
+      (finger-hot ui)
       (unless (= before (ui-hot ui))
         (setf (ui-hot-since ui) (core:now-ns)
               (ui-tooltip-dismissed ui) nil)))
@@ -685,7 +1210,21 @@ frame. Returns true if some were left."
         ;; A drop that nothing took is over.
         (ui-drag ui) (let ((drag (ui-drag ui))) (and drag (not (drag-dropping drag)) drag))
         (ui-wheel-dx ui) 0f0
-        (ui-wheel-dy ui) 0f0))
+        (ui-wheel-dy ui) 0f0
+        (ui-touches ui) '()
+        (ui-back ui) nil
+        (ui-back-key ui) nil)
+  ;; A claim that what scrolled did not take up (it is described no more) is over.
+  (when (ui-drag-release ui)
+    (setf (ui-drag-release ui) nil
+          (ui-drag-claim ui) 0))
+  ;; A finger that lifted leaves nothing hovered: the frame after shows that.
+  (when (ui-lifted ui)
+    (setf (ui-lifted ui) nil
+          (ui-pointer-x ui) +nowhere+
+          (ui-pointer-y ui) +nowhere+)
+    (when (ui-context ui)
+      (core:request-frame (ui-context ui)))))
 
 ;;; --- taking what is for a widget ---
 
@@ -724,11 +1263,31 @@ on it is held."
         (ui-consumed ui) t)
   event)
 
+(defun plain-keys (ui)
+  "The frame's keys that a widget may take, in a list of their own: those held with nothing, or with
+Shift (see CORE:PLAIN-MODIFIERS-P). The rest are left for the app's SHORTCUT."
+  (loop :for event :in (ui-keys ui)
+        :when (core:plain-modifiers-p (core:key-event-modifiers event))
+          :collect event))
+
 (defun consume-input (ui event)
   "Take EVENT, a text or composition event, from what was typed this frame."
   (setf (ui-inputs ui) (delete event (ui-inputs ui) :test #'eq :count 1)
         (ui-consumed ui) t)
   event)
+
+(defun take-back (ui)
+  "True once, in the frame the system's back gesture or button goes through, unless something that
+floats takes it, as it takes Escape."
+  (let ((key (ui-back-key ui)))
+    (when (and key
+               (member key (ui-keys ui) :test #'eq)
+               (not (loop :for i :below (ui-hit-count ui)
+                          :thereis (let ((hit (aref (ui-hits ui) i)))
+                                     (and (plusp (hit-layer hit))
+                                          (member (hit-id hit) '(:catcher :scrim)))))))
+      (consume-key ui key)
+      t)))
 
 (defun consume-wheel (ui)
   "Take the wheel movement of the frame: its two parts, as values."

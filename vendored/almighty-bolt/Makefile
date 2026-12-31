@@ -1,9 +1,9 @@
-.PHONY: deps third-party test compile-clean bench-null image bench-run bench-overhead bench-app bench-compile bench-report snapshots replay 7guis 7guis-smoke 7guis-repl-smoke 7guis-hot-smoke examples-smoke windows-smoke accessibility-smoke smoke clean
+.PHONY: deps third-party test test-ecl test-mobile ios test-ios bench-portable compile-clean mutate bench-null image bench-run bench-overhead bench-app bench-compile bench-report snapshots replay 7guis 7guis-smoke 7guis-repl-smoke 7guis-hot-smoke examples-smoke windows-smoke accessibility-smoke bundle bundle-smoke smoke clean
 
 # ASDF looks only in this tree (project and vendored/), never in ~/common-lisp/.
 SBCL = sbcl --noinform --non-interactive --no-sysinit --no-userinit
 REGISTRY = --eval '(require :asdf)' \
-	--eval '(asdf:initialize-source-registry (list :source-registry (list :tree (uiop:getcwd)) :ignore-inherited-configuration))'
+	--eval '(asdf:initialize-source-registry (list :source-registry (list :exclude ".claude") (list :tree (uiop:getcwd)) :ignore-inherited-configuration))'
 
 # Optional runtime heap size, for example HEAP='--dynamic-space-size 4096'.
 HEAP =
@@ -49,6 +49,11 @@ test:
 compile-clean:
 	sbcl --noinform --non-interactive --no-sysinit --no-userinit --load scripts/compile-clean.lisp
 
+# Run deliberate-defect mutations in one SBCL process without touching source files or ASDF fasls:
+#   make mutate SPEC=path/to/mutations.sexp   (or pipe a spec on stdin)
+mutate:
+	$(SBCL) --load scripts/mutate.lisp -- $(SPEC)
+
 # The window checks, which need a window server (a logged-in Mac) and nobody at the keyboard: the
 # app opens, draws and rests; the REPL entry; a saved file made into the app again with its state.
 smoke:
@@ -58,6 +63,7 @@ smoke:
 	$(MAKE) examples-smoke
 	$(MAKE) windows-smoke
 	$(MAKE) accessibility-smoke
+	$(MAKE) bundle-smoke
 
 # The null app in a window: the library's own cost. Run it from a terminal of your
 # own and leave the window alone while it runs.
@@ -79,6 +85,43 @@ bench-overhead:
 # task in a window (make image first). TASKS=counter,cells IDLE=10 REPS=5.
 bench-app:
 	WHICH=app $(SBCL) $(REGISTRY) --load bench/run.lisp
+
+# The core's tests under ECL (see scripts/test-ecl.lisp), and what a frame of the stress apps costs
+# to build on any Lisp the core runs on (see bench/portable.lisp): LISP=ecl for ECL.
+ECL = ecl
+LISP = sbcl
+test-ecl:
+	$(ECL) -norc -shell scripts/test-ecl.lisp
+
+# The C interface a phone's shell calls (native/include/bolt_mobile.h): the library and the example
+# apps built into a static library by ECL, linked with a C shell that has no screen (harness.c), and
+# what it sees held against the same scripts run through the same entry points on SBCL.
+ECL_CONFIG = $(patsubst %ecl,%ecl-config,$(ECL))
+MOBILE_SCRIPTS = native/test/scripts/counter.txt native/test/scripts/todo.txt native/test/scripts/probe.txt \
+                 native/test/scripts/panels.txt native/test/scripts/files.txt native/test/scripts/reload.txt
+test-mobile:
+	$(ECL) -norc -shell native/build.lisp
+	$(CC) -O1 -g -w $$($(ECL_CONFIG) --cflags) -Inative/include -Inative/src native/test/harness.c \
+	  native/src/bolt_mobile.c build/mobile/libbolt_app.a $$($(ECL_CONFIG) --libs) -o build/mobile/harness
+	build/mobile/harness $(MOBILE_SCRIPTS) > build/mobile/ecl.out
+	$(SBCL) --load native/test/reference.lisp --end-toplevel-options build/mobile/sbcl.out $(MOBILE_SCRIPTS)
+	diff build/mobile/sbcl.out build/mobile/ecl.out
+	@echo "The C interface does on ECL what it does on SBCL."
+
+# The iOS shell and its sample app (native/ios/), and the sample's UI tests in the Simulator. They
+# need ECL built for the targets (native/build-ecl.sh): ECL=, ECL_IOS_SIM= and, for a device, ECL_IOS=.
+ios:
+	ECL="$(ECL)" native/ios/build.sh simulator
+
+test-ios:
+	ECL="$(ECL)" native/ios/build.sh test
+
+bench-portable:
+ifeq ($(LISP),ecl)
+	$(ECL) -norc -shell bench/portable.lisp
+else
+	$(SBCL) --load bench/portable.lisp
+endif
 
 # How long the library takes to compile from nothing and after a change to one file, in new
 # processes with empty fasl caches (REPS=3).
@@ -113,7 +156,7 @@ image:
 # FREEZE plays the script twice, and if the frames are the same, writes a copy with a checkpoint
 # after each event that holds the hash of the frame there, to check later runs against.
 replay:
-	SCRIPT=$(SCRIPT) FREEZE=$(FREEZE) sbcl $(HEAP) --noinform --non-interactive --no-sysinit --no-userinit --eval '(require :asdf)' --eval '(asdf:initialize-source-registry (list :source-registry (list :tree (uiop:getcwd)) :ignore-inherited-configuration))' --load scripts/replay.lisp
+	SCRIPT=$(SCRIPT) FREEZE=$(FREEZE) sbcl $(HEAP) --noinform --non-interactive --no-sysinit --no-userinit --eval '(require :asdf)' --eval '(asdf:initialize-source-registry (list :source-registry (list :exclude ".claude") (list :tree (uiop:getcwd)) :ignore-inherited-configuration))' --load scripts/replay.lisp
 
 7guis-smoke:
 	SMOKE=1 TASK=$(TASK) $(SBCL_APP) $(REGISTRY) --load examples/7guis/run.lisp
@@ -166,6 +209,18 @@ accessibility-smoke:
 	$(SBCL_APP) $(REGISTRY) --load examples/accessibility-smoke.lisp > $$out 2>&1; \
 	grep -v -e '^;' -e '^$$' $$out; \
 	grep -q -e "The accessibility check passed" -e "The accessibility check was skipped" $$out && ! grep -q "FAIL" $$out; status=$$?; rm -f $$out; exit $$status
+
+# An app described by a bundle.sexp, made into a system's deliverable (docs/bundling.md):
+#   make bundle APP=path/to/bundle.sexp TARGET=macos
+APP = examples/bundle/bundle.sexp
+TARGET = macos
+bundle:
+	sbcl --script scripts/bundle.lisp $(TARGET) $(APP)
+
+# The sample app bundled for macOS and started away from this checkout (examples/bundle/smoke.lisp).
+# BOLT_SBCL says which SBCL goes in it.
+bundle-smoke:
+	$(SBCL_APP) $(REGISTRY) --load examples/bundle/smoke.lisp
 
 clean:
 	find . -name '*.fasl' -not -path './vendored/*' -delete

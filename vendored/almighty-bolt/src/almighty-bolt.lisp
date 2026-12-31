@@ -23,6 +23,7 @@
                 #:make-nine-slice
                 #:context-push-nine-slice
                 #:push-shadow
+                #:push-backdrop-blur
                 #:push-clip
                 #:push-unclip
                 #:context-font
@@ -95,6 +96,7 @@
                 #:duplicate-id-kinds
                 #:duplicate-id-container)
   (:import-from #:almighty-bolt/ui/widgets
+                #:safe-area
                 #:missing-id
                 #:missing-id-widget
                 #:label
@@ -148,7 +150,12 @@
                 #:dialog
                 #:toast
                 #:open-file-dialog
-                #:save-file-dialog)
+                #:save-file-dialog
+                #:open-photo-dialog
+                #:share-dialog
+                #:alert-dialog
+                #:date-dialog
+                #:web-sign-in-dialog)
   (:import-from #:almighty-bolt/ui/drag
                 #:drag-source
                 #:drop-target
@@ -199,6 +206,16 @@
   (:import-from #:almighty-bolt/host
                 #:load-font-file
                 #:load-image)
+  (:import-from #:almighty-bolt/identity
+                #:app-name
+                #:app-id)
+  (:import-from #:almighty-bolt/resources
+                #:resource
+                #:resource-directory
+                #:resources-from
+                #:missing-resource
+                #:missing-resource-path
+                #:missing-resource-directory)
   (:import-from #:almighty-bolt/image
                 #:image-too-large
                 #:image-too-large-width
@@ -277,6 +294,15 @@
                 #:paint-menu-item-chrome
                 #:paint-scrollbar
                 #:paint-scroll-edges
+                #:paint-overscroll
+                #:paint-page
+                #:paint-bar
+                #:paint-tab-item
+                #:style-tab-text
+                #:paint-sheet
+                #:paint-refresh
+                #:paint-text-handle
+                #:style-overlay-presentation
                 #:paint-list-row-chrome
                 #:paint-tooltip-chrome
                 #:paint-toast-chrome
@@ -295,7 +321,22 @@
                 #:ask-for-frame
                 #:current-context
                 #:push-nine-slice
-                #:this-window)
+                #:this-window
+                #:safe-area-insets
+                #:keyboard-inset
+                #:font-scale
+                #:reduced-motion-p
+                #:high-contrast-p
+                #:haptic
+                #:back-gesture
+                #:back-pressed)
+  (:import-from #:almighty-bolt/ui/navigation
+                #:nav-stack
+                #:tab-bar
+                #:bottom-sheet)
+  (:import-from #:almighty-bolt/ui/animate
+                #:spring
+                #:tween)
   (:export #:run-app #:open-app #:close-app #:open-window #:close-window #:state #:reset-state
            #:session-let #:session-let*
            #:missing-id #:missing-id-widget #:missing-anchor #:missing-anchor-anchor
@@ -304,6 +345,7 @@
            #:switch #:tabs #:spinner #:dropdown #:menu-button #:context-menu #:popover
            #:dialog #:toast #:shortcut #:spacer #:divider #:on-change #:sync #:press-modifiers
            #:build-again #:grid #:pressable #:open-file-dialog #:save-file-dialog #:list-box
+           #:open-photo-dialog #:share-dialog #:alert-dialog #:date-dialog #:web-sign-in-dialog
            #:progress #:canvas #:scrim #:design-surface #:*mark-color* #:*tag-font* #:app-menu #:drag-source #:drop-target #:dragging
            #:split #:tree #:dock #:dock-panes #:remove-pane #:show-pane #:place-pane #:pane-group
            #:app-pane #:app-pane-frames #:app-pane-variables #:app-pane-last-press #:app-pane-events
@@ -313,6 +355,9 @@
            #:define-view #:view #:define-widget-entry
            #:column #:row #:stack #:padding #:sized #:panel #:center #:stage #:scroll #:lazy-list
            #:typeface #:+font-roles+ #:load-font-file
+           #:app-name #:app-id
+           #:resource #:resource-directory #:resources-from
+           #:missing-resource #:missing-resource-path #:missing-resource-directory
            #:image #:image-p #:make-image #:load-image #:image-width #:image-height
            #:image-pixel-width #:image-pixel-height #:image-scale
            #:nine-slice #:nine-slice-p #:make-nine-slice #:push-nine-slice #:context-push-nine-slice
@@ -335,15 +380,22 @@
            #:paint-segments-chrome #:paint-tabs-chrome #:paint-dropdown-chrome
            #:paint-menu-chrome #:paint-menu-item-chrome #:paint-scrollbar
            #:paint-scroll-edges
+           #:paint-overscroll
+           #:paint-page #:paint-bar #:paint-tab-item #:style-tab-text #:paint-sheet #:paint-refresh #:paint-text-handle
+           #:style-overlay-presentation
            #:paint-list-row-chrome #:paint-tooltip-chrome #:paint-toast-chrome
            #:paint-spinner #:paint-splitter
            #:paint-panel-chrome #:paint-pressable-chrome
            #:paint-popover-chrome #:paint-dialog-chrome
            #:paint-scrim #:paint-divider #:paint-tree-focus #:paint-tree-row
            #:now #:ask-for-frame #:current-context #:this-window #:+cursors+
+           ;; Phones and tablets.
+           #:safe-area #:safe-area-insets #:keyboard-inset #:font-scale #:reduced-motion-p
+           #:high-contrast-p #:haptic #:back-gesture #:back-pressed #:spring #:tween
+           #:nav-stack #:tab-bar #:bottom-sheet
            #:pack-color #:push-rect #:push-rounded-rect #:push-rounded-gradient
            #:+fill-patterns+ #:push-pattern
-           #:push-rounded-stroke #:push-shadow
+           #:push-rounded-stroke #:push-shadow #:push-backdrop-blur
            #:push-clip #:push-unclip
            #:context-font #:context-measure #:context-break-lines #:context-push-text
            #:context-push-image #:context-caret-x #:context-index-at-x #:context-caret-rect

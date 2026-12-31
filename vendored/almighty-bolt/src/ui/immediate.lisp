@@ -1,6 +1,7 @@
 (defpackage #:almighty-bolt/ui/immediate
   (:use #:cl)
-  (:local-nicknames (#:app-instance #:almighty-bolt/app-instance)
+  (:local-nicknames (#:compat #:almighty-bolt/compat)
+                    (#:app-instance #:almighty-bolt/app-instance)
                     (#:core #:almighty-bolt/internals)
                     (#:theme #:almighty-bolt/ui/theme)
                     (#:hash #:almighty-bolt/ui/hash)
@@ -24,7 +25,15 @@
            #:current-context
            #:push-nine-slice
            #:this-window
-           #:ask-for-frame))
+           #:ask-for-frame
+           #:safe-area-insets
+           #:keyboard-inset
+           #:font-scale
+           #:reduced-motion-p
+           #:high-contrast-p
+           #:haptic
+           #:back-gesture
+           #:back-pressed))
 
 (in-package #:almighty-bolt/ui/immediate)
 
@@ -40,6 +49,9 @@
 (defclass immediate-app (core:app-instance)
   ((ui :initform (ui:make-ui) :accessor immediate-app-ui)
    (app :initarg :app :reader app)
+   ;; What the context's font scale and keyboard inset were in the last frame.
+   (font-scale :initform 1f0 :accessor immediate-app-font-scale)
+   (keyboard-inset :initform 0f0 :accessor immediate-app-keyboard-inset)
    ;; True if events were left in the queue by the last frame.
    (more-input :initform nil :accessor more-input)
    ;; What the last frame's error said, while frames fail, so that it is reported once.
@@ -77,6 +89,59 @@ canvas returned, to turn a point into a place in text."
 OPEN-WINDOW's :BESIDE, from the app's own function. NIL outside a frame, and in a frame with no
 window (a test's)."
   (and ui:*ui* (core:context-window (ui:ui-context ui:*ui*))))
+
+(defun safe-area-insets ()
+  "How far in from the top, right, bottom and left of the window the system's parts reach, in points,
+as four values: a phone's status bar, rounded corners and home indicator. 0 on a desktop. SAFE-AREA
+keeps an interface clear of them."
+  (let ((safe (core:context-safe-area (ui:ui-context ui:*ui*))))
+    (values (aref safe 0) (aref safe 1) (aref safe 2) (aref safe 3))))
+
+(defun keyboard-inset ()
+  "How much of the bottom of the window the software keyboard covers, in points."
+  (core:context-keyboard-inset (ui:ui-context ui:*ui*)))
+
+(defun font-scale ()
+  "How large the person has set text to be, as times the usual size (Dynamic Type on an iPhone, the
+font size on Android). The themes' fonts are that much larger already; a canvas that asks for fonts
+of its own multiplies their sizes by it."
+  (core:context-font-scale (ui:ui-context ui:*ui*)))
+
+(defun reduced-motion-p ()
+  "True if the person has asked the system for less motion. SPRING and TWEEN go to where they are
+going at once then."
+  (core:context-reduced-motion-p (ui:ui-context ui:*ui*)))
+
+(defun high-contrast-p ()
+  "True if the person has asked the system for more contrast."
+  (core:context-high-contrast-p (ui:ui-context ui:*ui*)))
+
+(defun haptic (kind)
+  "Play the haptic KIND, on a device that has them: :selection, :light, :medium, :heavy, :success,
+:warning or :error."
+  (core:context-haptic (ui:ui-context ui:*ui*) kind))
+
+(defun back-gesture ()
+  "What the system's back gesture did in this frame, as three values: its phase (:began, :changed,
+:committed or :cancelled), how far it has come (0 to 1) and the edge it came from (:left or :right);
+NIL if nothing. For an interface that moves with the finger. Asking takes the gesture, as for
+BACK-PRESSED."
+  (setf (core:context-takes-back-p (ui:ui-context ui:*ui*)) t)
+  (let ((event (ui:ui-back ui:*ui*)))
+    (when event
+      (values (core:back-gesture-event-phase event)
+              (float (core:back-gesture-event-progress event) 1f0)
+              (core:back-gesture-event-edge event)))))
+
+(defun back-pressed ()
+  "True once, in the frame the system's back gesture or button goes through: go back a screen. While
+something floats (a menu, a dialog) that takes it instead, as it takes Escape.
+
+Asking says that the app takes back, so ask only where there is somewhere to go back to, as in
+(when (and (cdr screens) (back-pressed)) (pop screens)): where a frame does not ask, Android leaves
+the app as it does any other."
+  (setf (core:context-takes-back-p (ui:ui-context ui:*ui*)) t)
+  (ui:take-back ui:*ui*))
 
 (defun ask-for-frame ()
   "Ask for another frame, which an interface that is animating does from its function."
@@ -138,7 +203,7 @@ counting its children."
   (let* ((kind (box:box-kind box))
          (theme-id (the fixnum (theme:theme-id (box:box-theme box))))
          (h (hash:mix (hash:mix hash:+seed+ theme-id) (the fixnum (style:style-revision)))))
-    (declare (type (unsigned-byte 62) h))
+    (declare (type compat:hash h))
     (setf h (hash:mix h (kind-tag kind)))
     ;; Fast path for pure compositional layout wrappers (zero text/font/border/shadow hashing).
     (when (or (eq kind :padding) (eq kind :sized) (eq kind :center) (eq kind :stack) (eq kind :spacer))
@@ -191,20 +256,26 @@ counting its children."
                      (:button (let ((icon (box:box-data box)))
                                 (if icon (hash:mix layout (core:image-id icon)) layout)))
                      (:choice (hash:mix layout (hash-options (car (box:box-data box)))))
+                     (:tab-bar (hash-numbers (hash:mix layout (hash-options (car (box:box-data box))))
+                                             (box:box-n2 box)))
+                     (:page (hash-numbers layout (box:box-n1 box)))
+                     (:bar layout)
                      (:list-box (hash:mix layout (box:box-n3 box)))
                      (:text-area (hash:mix (hash:mix layout (box:box-n3 box)) (hash:hash-of (box:box-n2 box))))
                      (:label (hash:mix layout (hash:hash-of (box:box-n1 box))))
                      (:menu-item (let ((hint (box:box-data box)))
                                    (if hint (hash:mix layout (sxhash hint)) layout)))
                      (:image (hash:mix layout (core:image-id (box:box-data box))))
-                     (:scroll (hash:mix layout (hash:hash-of (box:box-n1 box))))
+                     (:scroll (hash-numbers layout (box:box-n1 box)
+                                            (widgets:scroll-state-over (box:box-data box))))
                      (:split (hash:mix layout (box:box-n3 box)))
                      (:lazy-list (hash-numbers layout
                                                (ldb (byte 32 0) (round (* 16d0 (widgets:scroll-state-offset (box:box-data box)))))
-                                               (box:box-n1 box) (box:box-n2 box) (box:box-n3 box)))
+                                               (box:box-n1 box) (box:box-n2 box) (box:box-n3 box)
+                                               (widgets:scroll-state-over (box:box-data box))))
                      (:grid (hash-numbers layout (box:box-n3 box) (box:box-n1 box)
                                           (car (box:box-data box)) (cdr (box:box-data box))))
-                     ((:menu :catcher :tooltip :popover :dialog :toasts :outline :menu-bar)
+                     ((:menu :catcher :tooltip :popover :dialog :toasts :outline :sheet :text-handle :menu-bar)
                       (let* ((spec (box:box-data box))
                              (anchor (ui:float-spec-anchor spec)))
                         (hash-numbers layout (ui:float-spec-placement spec)
@@ -226,6 +297,17 @@ counting its children."
                                 (box:box-enabled box))))
       (setf paint
             (case kind
+              ((:scroll :lazy-list)
+               (let ((state (box:box-data box)))
+                 (hash-numbers paint (widgets:scroll-state-stretch state)
+                               ;; What says it is refreshing turns eight times in 800 ms.
+                               (if (widgets:scroll-state-refreshing state)
+                                   (1+ (mod (floor (core:now-ns) 100000000) widgets:+spinner-steps+))
+                                   0))))
+              (:tab-bar
+               (let ((badges (widgets:choice-state-badges (cdr (box:box-data box)))))
+                 (dolist (badge badges paint)
+                   (setf paint (hash:mix paint (hash:hash-of badge))))))
               ((:text-field :combo-box)
                (let ((state (box:box-data box)))
                  (hash-numbers paint
@@ -242,6 +324,7 @@ counting its children."
                       (state (text-widgets:area-state-state area)))
                  (hash-numbers (marks-hash paint (text-widgets:area-state-marks area))
                                (core:text-state-caret state) (core:text-state-anchor state)
+                               (if (core:text-state-upstream state) 1 0)
                                (text-widgets:editable-marked-selection area)
                                (text-widgets:editable-marked-selection-length area)
                                (sxhash (text-widgets:area-state-placeholder area))
@@ -272,7 +355,7 @@ each folded with those of its children, which come later in the order the boxes 
           :do (let ((box (svref boxes i)))
                 (declare (type box:box box))
                 (multiple-value-bind (layout paint) (own-hashes box)
-                  (declare (type (unsigned-byte 62) layout paint))
+                  (declare (type compat:hash layout paint))
                   (let* ((children (box:box-children box))
                          (child-count (length children)))
                     (declare (type fixnum child-count))
@@ -287,7 +370,7 @@ each folded with those of its children, which come later in the order the boxes 
       (when root
         (let ((layout (box:box-layout-hash root))
               (paint (box:box-paint-hash root)))
-          (declare (type (unsigned-byte 62) layout paint))
+          (declare (type compat:hash layout paint))
           ;; What floats above the screen is part of the frame too.
           (loop :for float :across (ui:ui-floats ui)
                 :do (setf layout (hash:mix layout (box:box-layout-hash float))
@@ -353,7 +436,12 @@ key (RECT-OF, which a widget measures from) is the whole of it, wherever it is."
                              (ui:hit-x hit) shown-left (ui:hit-y hit) shown-top (ui:hit-w hit) shown-w
                              (ui:hit-h hit) shown-h (ui:hit-focusable hit) (box:box-focusable box)
                              (ui:hit-moves hit) (box:box-moves box)
-                             (ui:hit-layer hit) layer))
+                             (ui:hit-layer hit) layer
+                             (ui:hit-keeps-drag hit) (member (box:box-kind box) '(:canvas :splitter))
+                             (ui:hit-reaches hit)
+                             (and (box:box-interactive box)
+                                  (not (member (box:box-kind box)
+                                               '(:scroll :lazy-list :canvas :scrim :catcher))))))
                      (incf (ui:ui-hit-count ui))))
                  (let ((inert (or inert (eq (box:box-kind box) :surface))))
                    (if (box:box-clips-p box)
@@ -427,7 +515,8 @@ keyboard: it goes there when the dialog comes, and Tab goes round inside it."
           (setf (ui:ui-focus ui)
                 (if (eq direction :forward)
                     (if position (nth (mod (1+ position) (length keys)) keys) (first keys))
-                    (if position (nth (mod (1- position) (length keys)) keys) (car (last keys))))))))))
+                    (if position (nth (mod (1- position) (length keys)) keys) (car (last keys)))))
+          (setf (ui:ui-tabbed-to ui) (ui:ui-focus ui)))))))
 
 ;;; --- what floats above the screen ---
 
@@ -453,13 +542,24 @@ menu), turned to the other side or moved in where it would go out of the window.
                   (setf (box:box-pref-w float) (box:box-w anchor)
                         (box:box-pref-h float) (box:box-h anchor))))
               (multiple-value-bind (w h)
-                  (if (eq (ui:float-spec-placement spec) :fill)
-                      (layout:layout-box float context width width height height)
-                      (layout:layout-box float context (min width (ui:float-spec-min-width spec)) width
-                                         0f0 height))
+                  (case (ui:float-spec-placement spec)
+                    (:fill (layout:layout-box float context width width height height))
+                    ;; A sheet is as tall as it says (SPEC-X), and no wider than a phone's screen on
+                    ;; its side.
+                    (:sheet (let ((w (min width 640f0))
+                                  (h (ui:float-spec-x spec)))
+                              (setf (box:box-pad-bottom float)
+                                    (aref (core:context-safe-area context) 2))
+                              (layout:layout-box float context w w h h)))
+                    (:sheet-menu (layout:layout-box float context width width 0f0 height))
+                    (t (layout:layout-box float context (min width (ui:float-spec-min-width spec)) width
+                                          0f0 height)))
                 (multiple-value-bind (x y)
                     (ecase (ui:float-spec-placement spec)
                       (:fill (values 0f0 0f0))
+                      (:sheet (values (/ (- width w) 2)
+                                      (- height (core:context-keyboard-inset context) (ui:float-spec-y spec))))
+                      (:sheet-menu (values 0f0 (- height h (aref (core:context-safe-area context) 2))))
                       ;; In the middle, a little above the bottom.
                       (:bottom (values (/ (- width w) 2) (- height h 24f0)))
                       (:center (values (/ (- width w) 2) (/ (- height h) 2)))
@@ -494,8 +594,11 @@ menu), turned to the other side or moved in where it would go out of the window.
                                             right)
                                         ay))))))))
                   ;; Inside the window, as far as it fits.
+                  ;; (A sheet part of the way up reaches below the window.)
                   (setf (box:box-x float) (max 0f0 (min x (- width w)))
-                        (box:box-y float) (max 0f0 (min y (- height h)))))))))
+                        (box:box-y float) (if (eq (ui:float-spec-placement spec) :sheet)
+                                              y
+                                              (max 0f0 (min y (- height h))))))))))
 
 ;;; --- a frame ---
 
@@ -512,6 +615,10 @@ menu), turned to the other side or moved in where it would go out of the window.
          (style:paint-background (style:find-style (theme:theme-style bg-theme))
                                  list width height bg-theme)))
       (t
+       (when (ui:ui-touch-p ui)
+         (setf (ui:ui-touch-target ui)
+               (max (layout:style-metric root :min-touch-target)
+                    (if (eq (core:context-scroll-physics context) :android) 48f0 0f0))))
        (let ((same-layout (and (= (ui:ui-last-width ui) width)
                                (= (ui:ui-last-height ui) height)
                                (= (ui:ui-last-scale ui) scale)
@@ -626,10 +733,27 @@ error over it (SHOW-FAILURE), and the window goes on: the next frame is made as 
           (show-failure instance context list condition)
           nil))))
 
+(defun note-environment (instance context)
+  "See to what changed in what CONTEXT says of the screen since the last frame."
+  (let ((scale (core:context-font-scale context))
+        (keyboard (core:context-keyboard-inset context)))
+    (unless (= scale (immediate-app-font-scale instance))
+      ;; Every font is another: what was measured and painted with the old ones is made again.
+      (setf (immediate-app-font-scale instance) scale
+            (core:context-last-face context) nil
+            (ui:ui-last-layout-hash (immediate-app-ui instance)) -1)
+      (clrhash (core:context-face-cache context))
+      (app-instance:forget-painting instance))
+    (unless (= keyboard (immediate-app-keyboard-inset instance))
+      ;; The frame after lays out knows how tall its windows are now, and moves them to keep what has
+      ;; the keyboard in sight.
+      (setf (immediate-app-keyboard-inset instance) keyboard)
+      (core:request-frame context))))
+
 (defun note-text-focus (ui context)
   "Say in CONTEXT if the input method has gone from one widget to another since the last frame: what
-it was composing was for the first one, which has dropped it, so the input method is to drop it too
-rather than go on with it in the second."
+it was composing was for the first one, which keeps it (see COMMIT-COMPOSITION), so the input method
+is to drop it rather than go on with it in the second."
   (let ((now (if (core:context-text-input-p context) (ui:ui-focus ui) 0))
         (before (ui:ui-text-focus ui)))
     (when (and (/= now 0) (/= before 0) (/= now before))
@@ -642,6 +766,7 @@ rather than go on with it in the second."
          ;; The menus of the frame before, for the bar drawn in the window where the system has none.
          (menus (and (not (core:context-native-menus-p context)) (menu-bar:menus ui))))
     (when (<= (core:context-build-number context) 1)
+      (note-environment instance context)
       (setf (more-input instance) (ui:begin-frame-input ui))
       (menu-bar:take-shortcuts ui menus)
       (move-focus ui)

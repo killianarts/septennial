@@ -11,6 +11,8 @@
            #:+key-end+
            #:+key-page-up+
            #:+key-page-down+
+           #:+key-insert+
+           #:+key-menu+
            #:+key-delete-forward+
            #:+key-f10+
            #:+modifier-shift+
@@ -22,6 +24,9 @@
            #:+modifier-secondary-press+
            #:shortcut-modifiers-p
            #:command-modifiers-p
+           #:plain-modifiers-p
+           #:clipboard-key
+           #:cancel-key-p
            #:modifier-down-p
            #:pointer-event
            #:make-pointer-event
@@ -56,6 +61,14 @@
            #:make-menu-event
            #:menu-event-menu
            #:menu-event-item
+           #:edit-event
+           #:make-edit-event
+           #:edit-event-revision
+           #:edit-event-start
+           #:edit-event-end
+           #:edit-event-text
+           #:edit-event-selection-start
+           #:edit-event-selection-end
            #:composition-event
            #:make-composition-event
            #:composition-event-kind
@@ -71,7 +84,36 @@
            #:scale-event-scale
            #:focus-event
            #:make-focus-event
-           #:focus-event-focused-p))
+           #:focus-event-focused-p
+           #:touch-event
+           #:make-touch-event
+           #:touch-event-id
+           #:touch-event-kind
+           #:touch-event-x
+           #:touch-event-y
+           #:touch-event-pointer-kind
+           #:touch-event-pressure
+           #:insets-event
+           #:make-insets-event
+           #:insets-event-top
+           #:insets-event-right
+           #:insets-event-bottom
+           #:insets-event-left
+           #:insets-event-keyboard
+           #:trait-event
+           #:make-trait-event
+           #:trait-event-appearance
+           #:trait-event-font-scale
+           #:trait-event-reduced-motion-p
+           #:trait-event-high-contrast-p
+           #:back-gesture-event
+           #:make-back-gesture-event
+           #:back-gesture-event-phase
+           #:back-gesture-event-progress
+           #:back-gesture-event-edge
+           #:lifecycle-event
+           #:make-lifecycle-event
+           #:lifecycle-event-state))
 
 (in-package #:almighty-bolt/event)
 
@@ -101,6 +143,8 @@
 (defconstant +key-end+ (code-char #xF72B))
 (defconstant +key-page-up+ (code-char #xF72C))
 (defconstant +key-page-down+ (code-char #xF72D))
+(defconstant +key-insert+ (code-char #xF727))
+(defconstant +key-menu+ (code-char #xF735))
 ;; Opens the menu bar the library draws where the system shows none (menu-bar.lisp).
 (defconstant +key-f10+ (code-char #xF70D))
 
@@ -146,6 +190,12 @@ characters there), elsewhere Control, Alt or the Windows key (a key's character 
 arrives without them)."
   (modifier-down-p modifiers #+darwin (logior +modifier-super+ +modifier-control+)
                              #-darwin (logior +modifier-control+ +modifier-alt+ +modifier-super+)))
+
+(defun plain-modifiers-p (modifiers)
+  "True if MODIFIERS hold nothing, or Shift alone: a widget that has the keyboard may take a key so
+held. With Command, Control, Option (Alt) or the Windows key it is the app's, unless it is one that
+edits text on the platform."
+  (zerop (logandc2 modifiers +modifier-shift+)))
 
 (defstruct (event (:constructor nil))
   "Base of every event."
@@ -207,6 +257,21 @@ title and ITEM the item's."
   (menu (required 'menu) :type string :read-only t)
   (item (required 'item) :type string :read-only t))
 
+;; A native keyboard works on a copy of the field's text and says what it did to it: TEXT in place of
+;; what was from START to END, and the selection after, all counted in UTF-16 units as iOS and Android
+;; count. REVISION is the one of the INPUT-TRAITS the copy came with.
+(defstruct (edit-event (:include event)
+                       (:constructor make-edit-event
+                           (&key (timestamp (required :timestamp)) (revision 1) (start 0)
+                                 (end start) (text "") (selection-start (+ start (length text)))
+                                 (selection-end selection-start))))
+  (revision 1 :type fixnum :read-only t)
+  (start 0 :type fixnum :read-only t)
+  (end 0 :type fixnum :read-only t)
+  (text "" :type string :read-only t)
+  (selection-start 0 :type fixnum :read-only t)
+  (selection-end 0 :type fixnum :read-only t))
+
 (defstruct (composition-event (:include event))
   "Input method composition: it started, its preedit text changed, or it was
 committed. SELECTION-START and SELECTION-LENGTH are in characters of TEXT."
@@ -227,3 +292,69 @@ committed. SELECTION-START and SELECTION-LENGTH are in characters of TEXT."
 (defstruct (focus-event (:include event))
   "The window gained or lost keyboard focus."
   (focused-p (required 'focused-p) :type boolean :read-only t))
+
+(defun clipboard-key (event)
+  "What the key EVENT asks of the clipboard, :COPY, :CUT or :PASTE, or NIL: the shortcut key with C, X
+or V, and on Windows and Linux Control-Insert, Shift-Delete and Shift-Insert as well."
+  (let ((key (key-event-logical-key event))
+        (modifiers (key-event-modifiers event)))
+    (when (and (eq (key-event-kind event) :down) (characterp key))
+      (cond ((eql modifiers +modifier-shortcut+)
+             (cond ((char-equal key #\c) :copy)
+                   ((char-equal key #\x) :cut)
+                   ((char-equal key #\v) :paste)
+                   #-darwin ((eql key +key-insert+) :copy)))
+            #-darwin
+            ((eql modifiers +modifier-shift+)
+             (cond ((eql key +key-insert+) :paste)
+                   ((eql key +key-delete-forward+) :cut)))))))
+
+(defun cancel-key-p (event)
+  "True if the key EVENT cancels what is being asked: Escape, or on a Mac Command-period as well."
+  (let ((key (key-event-logical-key event))
+        (modifiers (key-event-modifiers event)))
+    (or (and (eql key #\Escape) (plain-modifiers-p modifiers))
+        #+darwin (and (eql key #\.) (eql modifiers +modifier-super+)))))
+
+;;; --- what phones and tablets send ---
+
+(defstruct (touch-event (:include event))
+  "A finger, a stylus or a trackpad's pointer on a touch screen's system went down, moved, lifted or
+was taken away (:CANCELLED: a system gesture or a call took it, and nothing is to happen). ID names
+it from :BEGAN until it ends or is cancelled. PRESSURE is 0 to 1."
+  (id 0 :type fixnum :read-only t)
+  (kind (required 'kind) :type (member :began :moved :ended :cancelled) :read-only t)
+  (x 0d0 :type double-float :read-only t)
+  (y 0d0 :type double-float :read-only t)
+  (pointer-kind :touch :type (member :touch :mouse :stylus) :read-only t)
+  (pressure 0d0 :type double-float :read-only t))
+
+(defstruct (insets-event (:include event))
+  "How far in from each edge of the window the system's own parts reach (the status bar, the rounded
+corners, the home indicator), and KEYBOARD, how much of the bottom the software keyboard covers. The
+platform sends one a frame while the keyboard moves."
+  (top 0d0 :type double-float :read-only t)
+  (right 0d0 :type double-float :read-only t)
+  (bottom 0d0 :type double-float :read-only t)
+  (left 0d0 :type double-float :read-only t)
+  (keyboard 0d0 :type double-float :read-only t))
+
+(defstruct (trait-event (:include event))
+  "What the person set for the whole system: dark or light, how large text is (FONT-SCALE times the
+usual size), and less motion or more contrast."
+  (appearance :light :type (member :dark :light) :read-only t)
+  (font-scale 1d0 :type double-float :read-only t)
+  (reduced-motion-p nil :type boolean :read-only t)
+  (high-contrast-p nil :type boolean :read-only t))
+
+(defstruct (back-gesture-event (:include event))
+  "The system's gesture for going back, from the EDGE of the screen it began at: PROGRESS is how far
+it has come, 0 to 1. :COMMITTED goes back, :CANCELLED does not. A back button sends :COMMITTED alone."
+  (phase (required 'phase) :type (member :began :changed :committed :cancelled) :read-only t)
+  (progress 0d0 :type double-float :read-only t)
+  (edge :left :type (member :left :right) :read-only t))
+
+(defstruct (lifecycle-event (:include event))
+  "The system moved the app between the states it keeps apps in, or asked it to free memory."
+  (state (required 'state) :type (member :foreground :background :inactive :memory-warning :terminate)
+         :read-only t))

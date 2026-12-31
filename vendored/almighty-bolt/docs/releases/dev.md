@@ -1,117 +1,110 @@
-# almighty-bolt X.Y release notes
+# almighty-bolt 0.7 release notes
 
-*Month D, YYYY* (or *Under development*)
+*Under development*
 
-Welcome to almighty-bolt X.Y! One paragraph on the theme of the release, then
-links to the major sections: [what's new](#whats-new-in-xy),
-[backwards incompatible changes](#backwards-incompatible-changes-in-xy),
-[deprecations](#features-deprecated-in-xy).
-
-See [Upgrading to X.Y](../upgrading.md) if you are moving from X.(Y-1).
+Welcome to almighty-bolt 0.7! An app can now be bundled into something a person installs.
 
 <!-- highlights:start -->
 ## Highlights
 
-- Linux: windows under Wayland, with the desktop's dark and light, file dialogs and input methods,
-  a menu bar, and screen readers.
+- Bundling: describe an app once, in a `bundle.sexp`, and build a signed macOS `.app` in a `.dmg`,
+  a Windows program in a `.zip` with an installer, a Linux Flatpak, an iOS archive, or an Android
+  `.aab` and `.apk`.
+- The Bundle Assistant, a window that edits the `bundle.sexp`, checks it, builds and launches.
 <!-- highlights:end -->
 
 ## Platform and compatibility
 
-- Supported OSes and GPU APIs.
-- Linux is new: Wayland and OpenGL 3.3, tested only on Ubuntu 26.04 in virtual machines, on ARM64 and
-  on emulated x86-64, under sway, GNOME and KWin, and not with a GPU's driver.
-- Supported SBCL (and Coalton) versions.
+- As in [0.6](0.6.md). A bundled phone app is for iOS 15 or later and Android 12 or later, on
+  arm64. Neither has been run on a physical phone yet.
 
-## What's new in X.Y
+## What's new in 0.7
 
-### Windows on Linux
+### Bundling an app
 
-`open-app`, `run-app` and `open-window` open windows under a Wayland compositor. They take the
-pointer and the keyboard (its layout, dead keys and Compose sequences, and repeating keys), copy and
-paste with other programs, set the pointer's shape, follow the output's scale, fractional ones too,
-draw no frame while nothing changes, and are made again when code is compiled. X11 is not supported.
+`make bundle` turns an app's ASDF system into a macOS app: SBCL's runtime, a core with the app
+loaded, its icon and its files, signed with the hardened runtime, in a disk image. With a Developer
+ID certificate and notary credentials named, it is notarized too.
 
-A Wayland compositor places windows itself, so `:top`, `:left`, `:beside` and `:cascade` have no
-effect there. On GNOME a window opened from an editor's REPL, or by `run-app`, has GNOME's own title
-bar; for one opened from a terminal `sbcl`'s REPL, install `libdecor-0-plugin-1-cairo`. See [On Linux](../reference.md#on-linux) for what it needs and what is not there yet.
-
-### The desktop on Linux
-
-A window on Linux is now dark or light as the desktop is, `open-file-dialog` and `save-file-dialog`
-show the desktop's own dialogs through `xdg-desktop-portal`, and Japanese, Chinese and Korean can be
-typed through the compositor's input method, composed at the caret with the candidates under it.
-
-Wayland gives an app no menu bar, so a window whose app uses `app-menu` draws one along its top, in
-the app's theme: the menus by the pointer, their shortcuts with Control, and F10 or a tap of Alt and
-the arrows for the keyboard. The app is laid out under it.
-
-Loading the library on Linux now also needs `libdbus-1.so.3` (`libdbus-1-3` on Debian and Ubuntu),
-which desktops have.
-
-### Screen readers on Linux
-
-A window on Linux is on the accessibility bus (AT-SPI), where Orca reads every widget and works it,
-as VoiceOver and Narrator do on the other platforms, and is told of changes and of `:live` labels and
-toasts. It has been tried with Orca under GNOME: the widgets, their changes, announcements and the
-menu bar. A menu item's shortcut is not said. See
-[Orca](../reference.md#orca).
-
-### Minor features
-
-#### Windowing
-
-- [`symbol`](../reference/page.md#symbol) now does X.
-
-#### Rendering
-
-#### Text
-
-- On Linux, a click in the space that wide tracking leaves between letters now goes to the nearer
-  caret. It could go several characters on.
-- On Linux, a line with a return or a line or paragraph separator in it keeps the text after it, which
-  was dropped. A line break in a line has no width, as on macOS; a newline was as wide as a space.
-- On Linux, text can be measured and fonts loaded on any thread while another is using the text engine.
-  Doing so could corrupt memory.
-
-#### Layout
-
-#### Input
-
-- A click is no longer lost, or given to another widget, when the pointer moves or leaves the window,
-  or the wheel turns, before the next frame is drawn. The same goes for a secondary press, so its menu
-  opens where the press was.
-- Each press is likewise judged where it was when presses of two buttons arrive in one frame.
-- On macOS and Linux, moving to another field while Japanese or Chinese is half typed now ends what
-  was being composed. The field left behind dropped it, and the input method carried on with it in
-  the new one.
-
-#### Machine interface
-
-## Backwards incompatible changes in X.Y
-
-### Area
-
-Before:
-
-```lisp
-(old-code)
+```bash
+make bundle APP=path/to/bundle.sexp TARGET=macos
 ```
 
-After:
+On Windows it makes SBCL's runtime into the app's own `.exe` (no console, its icon, version and
+manifest) beside the core, zips the two with the app's files, and writes an Inno Setup script and an
+MSIX layout. For Linux it writes a Flatpak's manifest and sources, with SBCL built inside the SDK.
 
-```lisp
-(new-code)
+A bundled app has no REPL, debugger or hot reload, and writes what goes wrong to a log in
+`~/Library/Logs/<name>/`, `%LOCALAPPDATA%\<name>\Logs\` or `~/.local/state/<id>/`. See [Bundling](../bundling.md).
+
+### Bundling for iOS and Android
+
+```bash
+sbcl --script scripts/bundle.lisp ios path/to/bundle.sexp
 ```
 
-What to do, and why the change was made.
+```bash
+sbcl --script scripts/bundle.lisp android path/to/bundle.sexp
+```
 
-## Features deprecated in X.Y
+The same `bundle.sexp` makes an Xcode project, archived and (with a team to sign for) exported as an
+`.ipa`, and a Gradle project built as an `.aab` and an `.apk`, minified and with the native symbols a
+store needs for crash reports. ECL, which is in a phone app, is under the LGPL: see
+[iOS and Android](../bundling.md#ios-and-android) before distributing an app whose source you do not
+give out.
 
-- `old-symbol` is deprecated. Use [`new-symbol`](../reference/page.md#new-symbol)
-  instead. It will be removed in X.(Y+2).
+### Checking before a build
 
-## Features removed in X.Y
+```bash
+sbcl --script scripts/bundle.lisp doctor path/to/bundle.sexp
+```
 
-These features have reached the end of their deprecation cycle. See the
-[X.(Y-2) release notes](X.(Y-2).md) for how to migrate.
+says what is wrong with the app (an asset or a permission text that is missing, an entry that does
+not load) and what this machine lacks to build it for each system.
+
+### Releasing an app from a tag
+
+```bash
+sbcl --script scripts/bundle.lisp ci path/to/bundle.sexp
+```
+
+writes a GitHub Actions workflow into your app's repository that bundles it for all five systems
+when you push a version tag, and attaches the results to the release. It has not been run on GitHub
+yet. See [From a tag, on GitHub](../bundling.md#from-a-tag-on-github).
+
+### The Bundle Assistant
+
+```bash
+sbcl --script scripts/assistant.lisp path/to/bundle.sexp
+```
+
+The `bundle.sexp` as a form, with what is wrong said under each field; the icon as each system cuts
+it; the doctor's checks; and the builds, their output and *Build and launch*. See
+[The Bundle Assistant](../bundling.md#the-bundle-assistant).
+
+### The app's own files
+
+`bolt:resource` names a file the app carries, the same while it is developed and once it is bundled:
+
+```lisp
+(bolt:resources-from)
+
+(bolt:load-image (bolt:resource "assets/logo@2x.png"))
+```
+
+A file that is not there signals `bolt:missing-resource`.
+
+### Files on phones
+
+On iOS and Android `bolt:load-image` and `bolt:load-font-file` now read files, where before they
+signaled an error, and `bolt:resource` names the files the app carries. A photo is shown the way up it
+says it was held. (The desktop readers do not turn a photo.)
+
+A native shell of your own, not BoltKit, provides two more callbacks, `image_read` and
+`font_register`, and calls `bolt_set_resource_directory` before it opens the app.
+
+### The app's name and identifier
+
+`bolt:app-name` and `bolt:app-id` say who the app is. On macOS the application menu has About, Hide
+and Quit items that name it, on Linux its windows carry the identifier as their `app_id`, and on
+Windows it is the window's AppUserModelID and the program's own icon is the window's.

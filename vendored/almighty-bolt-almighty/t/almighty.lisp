@@ -227,6 +227,8 @@
                        (:checkbox (checkbox "Go" nil :id :go)))))
            (before (commands-of screen)))
       (key screen #\Tab)
+      ;; Tab selects what is in a field; this goes to its end.
+      (when (eq look :field) (key screen core:+key-right+))
       ;; All that the keyboard adds to what was drawn: a line a point away from the outline, seen
       ;; through, and in what is typed in a bar. The outline is as it was.
       (let ((added (set-difference (commands-of screen) before :test #'equal))
@@ -492,7 +494,7 @@ letters it shows, and what it is."
              ;; Its bar is two points wide.
              (assert-true (find-if (lambda (command)
                                      (and (= (fourth command) 2)
-                                          (eql (seventh command) (theme-color :secondary (find-theme theme)))))
+                                          (eql (seventh command) (theme-color :rule (find-theme theme)))))
                                    (of-kind core:+command-rect+ (commands-of screen))))
              (funcall function screen 9 :tooltip)))
       (set-window-themes :light light :dark dark))))
@@ -590,13 +592,13 @@ letters it shows, and what it is."
         (assert-true (member (color :rule) (colors screen :split core:+command-rect+)))
         ;; Code has a frame of its own, and so has a field that is refused.
         (assert-equal (list (color :field-border)) (frame screen :area))
-        (assert-equal (list (color :secondary)) (frame screen :code))
-        (assert-true (member (color :secondary) (colors screen :code core:+command-rect+)))
+        (assert-equal (list (color :rule)) (frame screen :code))
+        (assert-true (member (color :rule) (colors screen :code core:+command-rect+)))
         (assert-equal (list (color :field-invalid-border)) (frame screen :wrong))
         ;; The rule under tabs, and the top of the chosen one, which stands through it.
         (assert-equal '(2.0 3.0)
                       (sort (loop :for (kind nil nil w h nil line) :in (commands-over screen :tabs)
-                                  :when (and (= kind core:+command-rect+) (= line (color :secondary)) (> w 2))
+                                  :when (and (= kind core:+command-rect+) (= line (color :rule)) (> w 2))
                                     :collect h)
                             #'<))
         ;; A splitter is live while the pointer is on it.
@@ -628,6 +630,44 @@ letters it shows, and what it is."
                                                                         (commands-of screen)))))
                   (when (eq name :almighty-lisp)
                     (assert-equal (list (color :rule)) (frame screen :ask))))))))
+
+(define-test dark-themes-have-borders-darker-than-the-page ()
+  (dolist (name '(:almighty-dark :almighty-lisp))
+    (let* ((theme (find-theme name))
+           (page (contrast-ratio (theme-color :background theme) #x000000FF)))
+      (flet ((lines (screen id)
+               "The colors of the opaque lines in the box of ID: its frames, and what is as thin as one."
+               (let ((commands (remove-if-not (lambda (command) (= (ldb (byte 8 0) (seventh command)) 255))
+                                              (commands-over screen id))))
+                 (remove-duplicates
+                  (mapcar #'seventh
+                          (append (edge-strokes commands)
+                                  (remove-if (lambda (command) (> (min (fourth command) (fifth command)) 4))
+                                             (of-kind core:+command-rect+ commands)))))))
+             (check (color &rest about)
+               (assert-true (< (contrast-ratio color #x000000FF) page) name about color)))
+        (let ((screen (show-one (name :width 400f0 :height 600f0)
+                        (column (:gap 10 :width 300)
+                          (divider :id :divider) (panel (:id :panel :all 6 :width 100) (label "In" :id :in))
+                          (split (:id :split :height 40 :width 200) (label "L" :id :l) (label "R" :id :r))
+                          (code-view "(go)" :id :code :rows 2) (tabs '("Go" "Come") 0 :id :tabs)
+                          (text-field "Go" :id :field) (button "Go" :id :button)
+                          (text-field "Go" :id :field-off :enabled nil) (button "Go" :id :button-off :enabled nil)
+                          (list-box '("Go" "Come") 0 :id :list-off :rows 2 :enabled nil)))))
+          (dolist (id '(:divider :panel :split :code :tabs :field :button :field-off :button-off :list-off))
+            (let ((lines (lines screen id)))
+              (assert-true lines name id)
+              (dolist (color lines) (check color id)))))
+        (let ((screen (show-one (name :width 400f0)
+                        (stack (:id :all :width 360 :height 160)
+                          (label "Here" :id :here)
+                          (popover (:id :popover :open t :anchor :here) (label "Go" :id :words))))))
+          (dolist (stroke (edge-strokes (commands-of screen)))
+            (check (seventh stroke) :popover)))
+        ;; The dots under a plain button say that it can be pressed, so they are to be seen.
+        (assert-equal (list (theme-setting theme :dim-text))
+                      (remove-duplicates
+                       (mapcar #'seventh (edge-strokes (commands-over (show-pressable name :plain) :go)))))))))
 
 (defun assert-draws-every-color-of (name parts)
   "The theme called NAME draws each color of its :EXTRA somewhere. Of the light and of the shade there is a

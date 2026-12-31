@@ -1,7 +1,8 @@
 (defpackage #:almighty-bolt/ui/style
   (:use #:cl)
   (:local-nicknames (#:core #:almighty-bolt/internals)
-                    (#:theme #:almighty-bolt/ui/theme))
+                    (#:theme #:almighty-bolt/ui/theme)
+                    (#:compat #:almighty-bolt/compat))
   (:export #:widget-style
            #:style-name
            #:style-generic-function
@@ -26,6 +27,15 @@
            #:scrollbar-thumb
            #:+thumb-size+
            #:paint-scroll-edges
+           #:paint-overscroll
+           #:paint-page
+           #:paint-bar
+           #:paint-tab-item
+           #:style-tab-text
+           #:paint-sheet
+           #:paint-refresh
+           #:paint-text-handle
+           #:style-overlay-presentation
            ;; The chrome protocol generic functions.
            #:paint-background
            #:paint-focus
@@ -90,7 +100,7 @@
   (print-unreadable-object (style stream :type t)
     (format stream "~s" (style-name style))))
 
-(defvar *styles* (make-hash-table :test 'eq #+sbcl :synchronized #+sbcl t)
+(defvar *styles* (make-hash-table :test 'eq :synchronized t)
   "Registered singleton style instances, keyed by keyword name.")
 
 (declaim (type fixnum *style-revision*))
@@ -113,7 +123,8 @@ windows repaint immediately when a style is edited.")
   *style-revision*)
 
 (defclass style-generic-function (standard-generic-function) ()
-  (:metaclass sb-mop:funcallable-standard-class)
+  #+sbcl (:metaclass sb-mop:funcallable-standard-class)
+  #+ecl (:metaclass clos:funcallable-standard-class)
   (:documentation "Generic function class for style hooks that invalidates cached frames whenever
 a method is added or removed."))
 
@@ -222,7 +233,10 @@ plain hairline is PAINT-DIVIDER's to draw."))
 :scrollbar-inset, how wide the scrollbar is, in from the right edge, where a press is the bar's;
 :scrollbar-room, how much of the width of a scroll container or lazy list is kept for the bar and the
 gap before it; :focus-outset; :tab-padding-y, the room above the words of a tab and below them;
-:plain-dropdown-room, how much taller a plain dropdown is than its words."))
+:plain-dropdown-room, how much taller a plain dropdown is than its words; :min-touch-target, how
+large a control is to a finger, however small it is drawn (48 at least on Android);
+:tab-bar-height, how tall a tab bar is over the home indicator; and :transition-ms, how long a screen
+takes to slide over another."))
 
 (defgeneric style-text-shift (style widget &key variant state selected open color)
   (:generic-function-class style-generic-function)
@@ -332,6 +346,50 @@ thumb is drawn where SCROLLBAR-THUMB says, which is where a press finds it."))
 or a list box without its scrollbar, goes on past its top edge (ABOVE) or its bottom edge (BELOW). It
 is drawn over what is inside. A style that does not define it draws nothing."))
 
+(defgeneric paint-overscroll (style canvas x y w h stretch)
+  (:generic-function-class style-generic-function)
+  (:documentation "Say that a finger pulls what shows in X, Y, W by H past an end, as Android does: STRETCH
+is how far, a share of H from 0 to 1, negative past the top. It is drawn over what is inside."))
+
+(defgeneric paint-page (style canvas x y w h &key shade)
+  (:generic-function-class style-generic-function)
+  (:documentation "Draw what a screen of a NAV-STACK stands on, which hides the screen under it, and
+over that, for a screen that another slides over, black SHADE (0 to 1) of the way."))
+
+(defgeneric paint-bar (style canvas x y w h &key edge)
+  (:generic-function-class style-generic-function)
+  (:documentation "Draw a navigation bar (EDGE :BOTTOM, the side its content is on) or a tab bar
+(:TOP)."))
+
+(defgeneric paint-tab-item (style canvas x y w h &key selected pressed)
+  (:generic-function-class style-generic-function)
+  (:documentation "Draw what marks one tab of a tab bar, under its words."))
+
+(defgeneric style-tab-text (style theme selected)
+  (:generic-function-class style-generic-function)
+  (:documentation "The color of the words of a tab of a tab bar."))
+
+(defgeneric paint-sheet (style canvas x y w h)
+  (:generic-function-class style-generic-function)
+  (:documentation "Draw the sheet that comes up from the bottom, with what says it can be dragged.
+Its content begins 24 points down."))
+
+(defgeneric paint-refresh (style canvas x y size &key progress step)
+  (:generic-function-class style-generic-function)
+  (:documentation "Draw, in the square SIZE points wide at X, Y, what says a list is being refreshed:
+with PROGRESS (0 to 1), how far it has been pulled towards it; without, at STEP of its turning."))
+
+(defgeneric paint-text-handle (style canvas x y w h end)
+  (:generic-function-class style-generic-function)
+  (:documentation "Draw the knob under one END (:from or :to) of a selection that a finger made: the
+rectangle is what the finger hits, and that end of the selection is at its top right corner for
+:from and its top left corner for :to."))
+
+(defgeneric style-overlay-presentation (style)
+  (:generic-function-class style-generic-function)
+  (:documentation "How the menus of a DROPDOWN, MENU-BUTTON or CONTEXT-MENU come up: :POPUP, by
+what opens them, or :SHEET, up from the bottom of the window in rows a finger can hit."))
+
 (defgeneric paint-list-row-chrome (style canvas x y w h &key index selected)
   (:generic-function-class style-generic-function)
   (:documentation "Draw a list-box row's background. Returns the row's text colour."))
@@ -399,7 +457,10 @@ is drawn over what is inside. A style that does not define it draws nothing."))
     (:scrollbar-room 12f0)
     (:focus-outset 2f0)
     (:tab-padding-y (theme:theme-button-padding-y (theme:current-theme)))
-    (:plain-dropdown-room 4f0)))
+    (:plain-dropdown-room 4f0)
+    (:min-touch-target 44f0)
+    (:tab-bar-height 49f0)
+    (:transition-ms 300f0)))
 
 (defmethod style-text-shift ((style widget-style) widget &key variant state selected open color)
   (declare (ignore widget variant state selected open color))
@@ -423,5 +484,51 @@ is drawn over what is inside. A style that does not define it draws nothing."))
   (declare (ignore canvas x y w h above below))
   nil)
 
+(defmethod paint-overscroll ((style widget-style) canvas x y w h stretch)
+  (let ((band (min 48f0 (* (abs stretch) h 0.5f0))))
+    (core:push-rect canvas x (if (minusp stretch) y (- (+ y h) band)) w band
+                    (theme:theme-selection (theme:current-theme)))))
+
 (defmethod paint-scrim ((style widget-style) canvas x y w h)
   (core:push-rect canvas x y w h (theme:theme-scrim (theme:current-theme))))
+
+(defmethod paint-page ((style widget-style) canvas x y w h &key (shade 0f0))
+  (core:push-rect canvas x y w h (theme:theme-background (theme:current-theme)))
+  (when (plusp shade)
+    (core:push-rect canvas x y w h (theme:with-alpha 0 (* 255 shade)))))
+
+(defmethod paint-bar ((style widget-style) canvas x y w h &key (edge :bottom))
+  (let ((theme (theme:current-theme)))
+    (core:push-rect canvas x y w h (theme:theme-panel theme))
+    (core:push-rect canvas x (if (eq edge :bottom) (- (+ y h) 1f0) y) w 1f0
+                    (theme:theme-field-border theme))))
+
+(defmethod paint-tab-item ((style widget-style) canvas x y w h &key selected pressed)
+  (declare (ignore h pressed))
+  (when selected
+    (core:push-rect canvas (+ x (* 0.25f0 w)) y (* 0.5f0 w) 3f0 (theme:theme-accent (theme:current-theme)))))
+
+(defmethod style-tab-text ((style widget-style) theme selected)
+  (declare (ignore selected))
+  (theme:theme-text theme))
+
+(defmethod paint-sheet ((style widget-style) canvas x y w h)
+  (paint-dialog-chrome style canvas x y w h)
+  (core:push-rounded-rect canvas (+ x (/ (- w 36f0) 2f0)) (+ y 8f0) 36f0 5f0 2.5f0
+                          (theme:theme-field-border (theme:current-theme))))
+
+(defmethod paint-refresh ((style widget-style) canvas x y size &key progress (step 0))
+  (paint-spinner style canvas x y size size
+                 :step (if progress (floor (* progress 7)) step)
+                 :steps 8))
+
+(defmethod style-overlay-presentation ((style widget-style))
+  :popup)
+
+(defmethod paint-text-handle ((style widget-style) canvas x y w h end)
+  (declare (ignore h))
+  ;; A round knob with one square corner, which points at the end of the selection.
+  (let ((color (theme:theme-accent (theme:current-theme)))
+        (left (if (eq end :from) (- (+ x w) 18f0) x)))
+    (core:push-rounded-rect canvas left y 18f0 18f0 9f0 color)
+    (core:push-rect canvas (if (eq end :from) (+ left 9f0) left) y 9f0 9f0 color)))

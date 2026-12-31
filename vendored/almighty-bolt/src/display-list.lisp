@@ -1,5 +1,6 @@
 (defpackage #:almighty-bolt/display-list
   (:use #:cl)
+  (:local-nicknames (#:compat #:almighty-bolt/compat))
   (:export #:display-list
            #:make-display-list
            #:display-list-capacity
@@ -20,6 +21,8 @@
            #:+command-clip+
            #:+command-unclip+
            #:+command-rounded-stroke+
+           #:+command-backdrop+
+           #:push-backdrop-blur
            #:+command-shadow+
            #:+command-image+
            #:+command-image-tinted+
@@ -151,6 +154,12 @@ Nothing is drawn by it; it counts as a command and takes a place in the list.")
 quarter points added (17 to 255, a quarter of a point to 59.75 points), so that a stroke needs no
 field of its own; the parameter is the corner radius, as for a filled one.")
 
+(defconstant +command-backdrop+ 16
+  "What is under a rounded rectangle, blurred, as a translucent bar or sheet shows it: the parameter
+is its corner radius, the extra the blur in points, as a shadow's is, and the colour is laid over
+the blur by its alpha. A stroke's kind is this and its width, at least a quarter point, so this kind
+itself was free.")
+
 (deftype color () '(unsigned-byte 32))
 
 (defun pack-color (red green blue &optional (alpha 255))
@@ -279,6 +288,13 @@ clockwise from the left end of its top side, to the nearest quarter point. Retur
 BLUR points (as a design tool's blur: it reaches about BLUR and a half past the rectangle, and 0 is
 the rectangle's sharp edge), in COLOR. Draw it before what casts it. Returns its index."
   (push-command display-list +command-shadow+ x y width height (max 0 radius) color (max 0 blur)))
+
+(defun push-backdrop-blur (display-list x y width height radius blur &optional (tint 0))
+  "Append what has been drawn under the rectangle X, Y, WIDTH by HEIGHT with corners of RADIUS,
+blurred by BLUR points (as a shadow's blur), with TINT, a colour, laid over it as far as its alpha
+says: the frosted glass of a translucent bar. What is appended after it is drawn over it. Each one
+makes the renderer copy the frame so far, so a few a frame, not one a row. Returns its index."
+  (push-command display-list +command-backdrop+ x y width height (max 0 radius) tint (max 0 blur)))
 
 (defun pack-extra-color (color)
   "Pack COLOR (32-bit RGBA) into a 24-bit integer (6 bits per channel) stored exactly as a
@@ -422,11 +438,14 @@ rectangle X, Y, WIDTH by HEIGHT (and to every clip it is inside). Returns its in
 (defun display-list-hash (display-list)
   "A 62-bit FNV-1a style hash of the commands in DISPLAY-LIST, over the exact
 bits of every field. Two frames that draw the same things hash alike, so replay
-can check determinism without a GPU. The result is a fixnum, so hashing a frame
-does not allocate (a full 64-bit result would be boxed as a bignum)."
+can check determinism without a GPU, and they hash alike in any Lisp. Hashing a
+frame does not allocate on SBCL, where the result is a fixnum."
   (declare (type display-list display-list)
            (optimize (speed 3) (safety 0)))
-  (let ((hash #xCBF29CE484222325)
+  ;; The 64-bit hash is kept as two halves: a Lisp with narrower fixnums than SBCL's, and no
+  ;; arithmetic modulo 2^64, would make a bignum for every word of every command.
+  (let ((high #xCBF29CE4)
+        (low #x84222325)
         (kinds (display-list-kinds display-list))
         (xs (display-list-xs display-list))
         (ys (display-list-ys display-list))
@@ -435,14 +454,19 @@ does not allocate (a full 64-bit result would be boxed as a bignum)."
         (parameters (display-list-parameters display-list))
         (colors (display-list-colors display-list))
         (extras (display-list-extras display-list)))
-    (declare (type (unsigned-byte 64) hash))
+    (declare (type (unsigned-byte 32) high low))
     (flet ((mix (word)
              (declare (type (unsigned-byte 32) word))
-             (setf hash (ldb (byte 64 0)
-                             (* (logxor hash word) #x100000001B3))))
+             ;; (hash xor word) times the FNV prime, 2^40 + #x1B3, modulo 2^64.
+             (let* ((mixed (logxor low word))
+                    (product (* mixed #x1B3)))
+               (setf low (ldb (byte 32 0) product)
+                     high (ldb (byte 32 0) (+ (* high #x1B3)
+                                              (ash (ldb (byte 24 0) mixed) 8)
+                                              (ash product -32))))))
            (bits (float)
              (declare (type single-float float))
-             (ldb (byte 32 0) (sb-kernel:single-float-bits float))))
+             (ldb (byte 32 0) (compat:float-bits float))))
       (declare (inline mix bits))
       (mix (ldb (byte 32 0) (display-list-count display-list)))
       (dotimes (i (display-list-count display-list))
@@ -456,8 +480,9 @@ does not allocate (a full 64-bit result would be boxed as a bignum)."
         ;; Only a command that has an extra mixes it, so that a frame of the others hashes as it did.
         (unless (zerop (aref extras i))
           (mix (bits (aref extras i))))))
-    ;; Fold the top bits in, then keep 62 so the result is an immediate fixnum.
-    (ldb (byte 62 0) (logxor hash (ash hash -62)))))
+    ;; Fold the top two bits in, then keep 62.
+    (logior (ash (ldb (byte 30 0) high) 32)
+            (logxor low (ash high -30)))))
 
 ;;; --- zoom ---
 ;;;

@@ -5,6 +5,7 @@
                     (#:ui #:almighty-bolt/ui/ui)
                     (#:core #:almighty-bolt/internals)
                     (#:theme #:almighty-bolt/ui/theme)
+                    (#:style #:almighty-bolt/ui/style)
                     (#:widgets #:almighty-bolt/ui/widgets)
                     (#:text-widgets #:almighty-bolt/ui/text-widgets))
   (:export #:menu
@@ -20,6 +21,11 @@
            #:combo-box
            #:open-file-dialog
            #:save-file-dialog
+           #:open-photo-dialog
+           #:share-dialog
+           #:alert-dialog
+           #:date-dialog
+           #:web-sign-in-dialog
            #:popover
            #:begin-popover
            #:end-popover
@@ -34,7 +40,9 @@
            #:+tooltip-delay-ns+
            #:describe-tooltip
            #:toast
-           #:describe-toasts))
+           #:describe-toasts
+           #:owner-key
+           #:escape-pressed-p))
 
 (in-package #:almighty-bolt/ui/overlays)
 
@@ -57,18 +65,24 @@
   (y 0f0 :type single-float)
   ;; The first row shown of a menu with more rows than fit, or -1 to show the highlighted row.
   (top -1 :type fixnum)
-  ;; What has been typed to find a row by its first letters, and when, in internal time.
-  (typed "" :type string)
-  (typed-at 0 :type integer))
+  ;; What has been typed to find a row by its first letters.
+  (typing (widgets:make-typing)))
 
 (defun open-menu (state highlight &optional (x 0f0) (y 0f0))
   (setf (menu-state-open state) t
         (menu-state-top state) -1
-        (menu-state-typed state) ""
+        (menu-state-typing state) (widgets:make-typing)
         (menu-state-highlight state) highlight
         (menu-state-x state) (float x 1f0)
         (menu-state-y state) (float y 1f0))
   (setf (ui:ui-consumed ui:*ui*) t))
+
+(defun alt-down-p (event)
+  "True if EVENT is Alt-Down, which opens a list on Windows and Linux. A Mac has no such key."
+  #+darwin (declare (ignore event))
+  #+darwin nil
+  #-darwin (and (eql (core:key-event-logical-key event) core:+key-down+)
+                (eql (core:key-event-modifiers event) core:+modifier-alt+)))
 
 (defun popup-menu-trigger (ui key state press-highlight key-highlight)
   "Open a closed popup menu for KEY on a hot click or keyboard Space/Return/Up/Down."
@@ -78,17 +92,26 @@
     (open-menu state press-highlight))
   (when (= (ui:ui-focus ui) key)
     (dolist (event (copy-list (ui:ui-keys ui)))
-      (when (member (core:key-event-logical-key event)
-                    (list #\Space #\Return core:+key-down+ core:+key-up+))
+      (when (or (alt-down-p event)
+                (and (core:plain-modifiers-p (core:key-event-modifiers event))
+                     (member (core:key-event-logical-key event)
+                             (list #\Space #\Return core:+key-down+ core:+key-up+))))
         (ui:consume-key ui event)
         (open-menu state key-highlight)))))
+
+(defun sheet-menus-p ()
+  "True if the style brings menus up from the bottom of the window."
+  (eq (style:style-overlay-presentation (style:find-style (theme:theme-style theme:*theme*))) :sheet))
 
 (defun menu-rows-shown (ui count max-rows)
   "How many of COUNT rows a menu shows: as many as fit in the window, and no more than MAX-ROWS."
   (let* ((context (ui:ui-context ui))
          (height (if context (core:context-height context) 0f0))
+         (row (if (sheet-menus-p)
+                  (max 48f0 (theme:theme-row-height theme:*theme*))
+                  (theme:theme-row-height theme:*theme*)))
          (fit (max 3 (floor (- height (* 2 (theme:theme-menu-padding theme:*theme*)) 16f0)
-                            (theme:theme-row-height theme:*theme*)))))
+                            row))))
     (max 0 (min count fit (or max-rows count)))))
 
 (defun next-row (items from step)
@@ -115,6 +138,7 @@ its state says, as a lazy list does: the wheel moves them, the highlighted row i
 letters typed move the highlight to the first row they begin."
   (let* ((chosen nil)
          (closed nil)
+         (sheet (sheet-menus-p))
          (count (length items))
          (shown (menu-rows-shown ui count max-rows))
          (rows '())
@@ -137,8 +161,10 @@ letters typed move the highlight to the first row they begin."
         (reveal highlight-before))
       (clamp-top)
       (let ((top (menu-state-top state)))
+        ;; A sheet's catcher dims what it comes up over.
         (multiple-value-bind (catcher open)
-            (ui:open-float ui :catcher owner :catcher (ui:make-float-spec :placement :fill))
+            (ui:open-float ui (if sheet :scrim :catcher) owner (if sheet :scrim :catcher)
+                           (ui:make-float-spec :placement :fill))
           (setf (box:box-interactive catcher) t)
           (ui:close-float ui open)
           (when (= (ui:ui-hot ui) (box:box-key catcher))
@@ -147,7 +173,9 @@ letters typed move the highlight to the first row they begin."
               (setf closed t))
             ;; Nothing under an open menu scrolls.
             (ui:consume-wheel ui)))
-        (multiple-value-bind (float open) (ui:open-float ui :menu owner :menu spec)
+        (multiple-value-bind (float open)
+            (ui:open-float ui :menu owner :menu
+                           (if sheet (ui:make-float-spec :placement :sheet-menu) spec))
           ;; A press between the rows is the menu's, and not a press outside it.
           (setf (box:box-interactive float) t)
           (when (and (= (ui:ui-hot ui) (box:box-key float)) (ui:ui-pressed ui))
@@ -199,39 +227,38 @@ letters typed move the highlight to the first row they begin."
                 (box:box-n2 float) (float shown 1f0))
           (ui:close-float ui open)))
       (dolist (event (copy-list (ui:ui-keys ui)))
-        (let ((k (core:key-event-logical-key event))
-              (highlight (menu-state-highlight state)))
-          (cond ((eql k core:+key-down+)
+        (let* ((k (core:key-event-logical-key event))
+               (modifiers (core:key-event-modifiers event))
+               (plain (core:plain-modifiers-p modifiers))
+               (highlight (menu-state-highlight state)))
+          (cond ((and plain (eql k core:+key-down+))
                  (ui:consume-key ui event)
                  (setf (menu-state-highlight state)
                        (next-row items (if (< highlight 0) -1 highlight) 1)))
-                ((eql k core:+key-up+)
+                ((and plain (eql k core:+key-up+))
                  (ui:consume-key ui event)
                  (setf (menu-state-highlight state)
                        (next-row items (if (< highlight 0) count highlight) -1)))
-                ((and (member k '(#\Return #\Space))
+                ((and plain
+                      (member k '(#\Return #\Space))
                       (not (and typing (eql k #\Space))))
                  (ui:consume-key ui event)
                  (when (<= 0 highlight (1- count))
                    (setf chosen highlight)))
-                ((eql k #\Escape)
+                ((core:cancel-key-p event)
                  (ui:consume-key ui event)
                  (setf closed t))
-                ;; Letters find the first row that begins with what was typed in the last second.
-                ((and (not typing) (characterp k) (graphic-char-p k) (not (eql k #\Space)))
+                ;; A field's Home and End are its own; a menu's are its ends.
+                ((and plain (not typing) (eql k core:+key-home+))
                  (ui:consume-key ui event)
-                 (let ((now (get-internal-real-time)))
-                   (when (> (- now (menu-state-typed-at state)) internal-time-units-per-second)
-                     (setf (menu-state-typed state) ""))
-                   (setf (menu-state-typed state)
-                         (concatenate 'string (menu-state-typed state) (string k))
-                         (menu-state-typed-at state) now))
-                 (let* ((typed (menu-state-typed state))
-                        (found (position-if (lambda (item)
-                                              (and (stringp item)
-                                                   (>= (length item) (length typed))
-                                                   (string-equal typed item :end2 (length typed))))
-                                            items)))
+                 (setf (menu-state-highlight state) (next-row items -1 1)))
+                ((and plain (not typing) (eql k core:+key-end+))
+                 (ui:consume-key ui event)
+                 (setf (menu-state-highlight state) (next-row items count -1)))
+                ;; Letters find a row by what it begins with.
+                ((and (not typing) (widgets:typed-letter event))
+                 (ui:consume-key ui event)
+                 (let ((found (widgets:find-typed (menu-state-typing state) k items highlight)))
                    (when found
                      (setf (menu-state-highlight state) found)))))))
       ;; A highlight the keys moved is kept in view, from the next frame.
@@ -344,7 +371,14 @@ keyboard on it, the space bar, Return and the arrows open the menu."
 
 (defstruct (context-state (:include menu-state) (:constructor make-context-state ()))
   ;; The index of the first box inside the area, this build.
-  (first-inside 0 :type fixnum))
+  (first-inside 0 :type fixnum)
+  ;; The frame's keys and input, held from what is in the area while its menu is open.
+  (keys '() :type list)
+  (inputs '() :type list))
+
+;;; A finger held on it opens the menu.
+(defmethod ui:holds-press-p ((state context-state))
+  t)
 
 (defun begin-context-menu (id &optional (flex 0) width height min-width min-height max-width max-height)
   (let* ((ui ui:*ui*)
@@ -357,6 +391,10 @@ keyboard on it, the space bar, Return and the arrows open the menu."
           (box:box-data box) state
           (context-state-first-inside state) (ui:ui-count ui))
     (widgets:flexible box flex)
+    ;; While the menu is open the keys are its own, though something in the area has the keyboard.
+    (when (menu-state-open state)
+      (shiftf (context-state-keys state) (ui:ui-keys ui) '())
+      (shiftf (context-state-inputs state) (ui:ui-inputs ui) '()))
     box))
 
 (defun in-area-p (ui box key)
@@ -370,15 +408,35 @@ keyboard on it, the space bar, Return and the arrows open the menu."
                                     :while parent
                                       :thereis (eq parent box)))))))
 
+#-darwin
+(defun context-menu-key-p (event)
+  "True if EVENT is the key that asks for a context menu on Windows and Linux: the menu key, or
+Shift-F10."
+  (let ((key (core:key-event-logical-key event))
+        (modifiers (core:key-event-modifiers event)))
+    (or (and (eql key core:+key-menu+) (eql modifiers 0))
+        (and (eql key core:+key-f10+) (eql modifiers core:+modifier-shift+)))))
+
 (defun end-context-menu (box items)
   (let* ((ui ui:*ui*)
          (key (box:box-key box))
          (state (box:box-data box))
          (chosen nil))
     (ui:close-box ui)
+    (setf (ui:ui-keys ui) (nconc (shiftf (context-state-keys state) '()) (ui:ui-keys ui))
+          (ui:ui-inputs ui) (nconc (shiftf (context-state-inputs state) '()) (ui:ui-inputs ui)))
     (when (and (ui:ui-secondary-pressed ui) (in-area-p ui box (ui:ui-hot ui)))
       (ui:consume-secondary-press ui)
       (open-menu state -1 (ui:ui-pointer-x ui) (ui:ui-pointer-y ui)))
+    #-darwin
+    (let ((event (find-if #'context-menu-key-p (ui:ui-keys ui))))
+      (when (and event (/= (ui:ui-focus ui) 0) (in-area-p ui box (ui:ui-focus ui)))
+        ;; Under what has the keyboard, with its first item the one Return takes.
+        (ui:consume-key ui event)
+        (let ((rect (ui:rect-of ui (ui:ui-focus ui))))
+          (open-menu state 0
+                     (if rect (ui:rect-x rect) 0f0)
+                     (if rect (+ (ui:rect-y rect) (ui:rect-h rect)) 0f0)))))
     (when (menu-state-open state)
       (let ((index (menu ui key state items
                          (ui:make-float-spec :placement :at :x (menu-state-x state)
@@ -390,7 +448,8 @@ keyboard on it, the space bar, Return and the arrows open the menu."
 (defmacro context-menu ((&key id items (flex 0) width height min-width min-height max-width max-height)
                         &body body)
   "What BODY describes, one under another, with a menu of ITEMS (strings) that a press of the
-secondary button on any of it (or a Control-press) opens where the pointer is. Returns the item
+secondary button on any of it (or a Control-press) opens where the pointer is; on Windows and Linux
+the menu key or Shift-F10 opens it under what has the keyboard in it. Returns the item
 chosen, on the frame it is chosen, and otherwise NIL. FLEX is its share of the free room of the row
 or column it is in, which what is in it is made as wide as. The :id is required."
   (let ((box (gensym "BOX")) (done (gensym "DONE")))
@@ -428,10 +487,11 @@ INVALID, PLAIN, PLACEHOLDER and FOCUS behave as for TEXT-FIELD; MAX-ROWS caps th
           (setf taken (nth chosen suggestions)))))
     (let ((index (ui:ui-count ui)))
       (multiple-value-bind (text changed submitted)
-          (text-widgets:text-field (or taken string) :id id :tooltip tooltip :labelled-by labelled-by
-                                                     :width width :enabled enabled :flex flex :font font
-                                                     :invalid invalid :plain plain :placeholder placeholder
-                                                     :focus focus)
+          (let ((text-widgets:*leaves-up-and-down* (and suggestions t)))
+            (text-widgets:text-field (or taken string) :id id :tooltip tooltip :labelled-by labelled-by
+                                                       :width width :enabled enabled :flex flex :font font
+                                                       :invalid invalid :plain plain
+                                                       :placeholder placeholder :focus focus))
         (let ((field (svref (ui:ui-boxes ui) index)))
           (setf (box:box-kind field) :combo-box
                 (ui:float-spec-anchor spec) field
@@ -444,50 +504,116 @@ INVALID, PLAIN, PLACEHOLDER and FOCUS behave as for TEXT-FIELD; MAX-ROWS caps th
               (open-menu state -1))
             (unless (menu-state-open state)
               (dolist (event (copy-list (ui:ui-keys ui)))
-                (when (and (eql (core:key-event-logical-key event) core:+key-down+) suggestions)
+                (when (and (eql (core:key-event-logical-key event) core:+key-down+)
+                           (or (core:plain-modifiers-p (core:key-event-modifiers event))
+                               (alt-down-p event))
+                           suggestions)
                   (ui:consume-key ui event)
                   (open-menu state 0))))))
         (values text (or changed (and taken (string/= taken string))) (and taken t) submitted)))))
 
-;;; --- the system's file panels ---
+;;; --- the system's panels ---
 ;;;
 ;;; Called every frame, as a widget is. While SHOW is false they do nothing; on a frame it is true
 ;;; (what a button returned), the host is asked for the system's panel, which it shows after the
-;;; frame; the path the person chose comes back later, and the call returns it on the frame after,
-;;; once. A context with no window (a test) answers through its FILE-CHOOSER at once.
+;;; frame; what the person answered comes back later, and the call returns it on the frame after,
+;;; once. A context with no window (a test) answers a file panel through its FILE-CHOOSER at once.
 
-(defstruct (file-dialog-state (:constructor make-file-dialog-state ()))
+(defstruct (system-state (:constructor make-system-state ()))
   (waiting nil)
-  (chosen nil))
+  (answer nil)
+  ;; Whether SHOW was true on the last frame, for what has no answer to wait for.
+  (shown nil))
 
-(defun file-dialog (kind widget id show types name)
+(defun system-state-of (widget id)
+  (let ((ui ui:*ui*))
+    (ui:state-of ui (owner-key ui (or id (widgets:required-id widget))) #'make-system-state)))
+
+(defun ask-system (widget id show ask)
+  "On a frame SHOW is true, call ASK with the context and a function to give the answer to, unless an
+answer is still waited for. The answer, on the frame after it is given, once; otherwise NIL."
+  (declare (dynamic-extent ask))
   (let* ((ui ui:*ui*)
          (context (ui:ui-context ui))
-         (state (ui:state-of ui (owner-key ui (or id (widgets:required-id widget))) #'make-file-dialog-state)))
-    (when (and show (not (file-dialog-state-waiting state)))
-      (setf (file-dialog-state-waiting state) t)
-      (core:context-choose-file context kind types name
-                                (lambda (path)
-                                  (setf (file-dialog-state-chosen state) path
-                                        (file-dialog-state-waiting state) nil)
-                                  (core:request-frame context))))
-    (let ((path (file-dialog-state-chosen state)))
-      (when path
-        (setf (file-dialog-state-chosen state) nil
+         (state (system-state-of widget id)))
+    (when (and show (not (system-state-waiting state)))
+      (setf (system-state-waiting state) t)
+      (funcall ask context (lambda (answer)
+                             (setf (system-state-answer state) answer
+                                   (system-state-waiting state) nil)
+                             (core:request-frame context))))
+    (let ((answer (system-state-answer state)))
+      (when answer
+        (setf (system-state-answer state) nil
               (ui:ui-consumed ui) t))
-      path)))
+      answer)))
 
 (defun open-file-dialog (&key id show types)
   "On a frame SHOW is true, ask the person for a file to open with the system's Open panel, which
 allows only the extensions in TYPES (strings without the dot; all if NIL). Returns the path chosen,
 on the frame it comes back, and otherwise NIL (as after Cancel). The :id is required."
-  (file-dialog :open 'open-file-dialog id show types nil))
+  (flet ((ask (context done)
+           (core:context-choose-file context :open types nil done)))
+    (declare (dynamic-extent #'ask))
+    (ask-system 'open-file-dialog id show #'ask)))
 
 (defun save-file-dialog (&key id show types name)
   "On a frame SHOW is true, ask the person where to save with the system's Save panel, offering NAME,
 with TYPES the extensions allowed. Returns the path chosen, on the frame it comes back, and otherwise
 NIL. The :id is required."
-  (file-dialog :save 'save-file-dialog id show types name))
+  (flet ((ask (context done)
+           (core:context-choose-file context :save types name done)))
+    (declare (dynamic-extent #'ask))
+    (ask-system 'save-file-dialog id show #'ask)))
+
+(defun open-photo-dialog (&key id show)
+  "On a frame SHOW is true, ask the person for a picture: a phone shows its photo library, a desktop
+its Open panel for image files. Returns the path of the picture (on a phone, of a copy among the
+app's files), on the frame it comes back, and otherwise NIL. The :id is required."
+  (flet ((ask (context done)
+           (core:context-choose-photo context done)))
+    (declare (dynamic-extent #'ask))
+    (ask-system 'open-photo-dialog id show #'ask)))
+
+(defun share-dialog (&key id show text url)
+  "On the first frame SHOW is true, offer TEXT and URL (strings) to the system's share sheet. Returns
+true if a sheet was shown, which only a phone does. The :id is required."
+  (let* ((state (system-state-of 'share-dialog id))
+         (fresh (and show (not (system-state-shown state)))))
+    (setf (system-state-shown state) (and show t))
+    (and fresh
+         (core:context-share (ui:ui-context ui:*ui*) (or text "") (or url "")))))
+
+(defun alert-dialog (&key id show title message buttons destructive)
+  "On a frame SHOW is true, show the system's alert, TITLE over MESSAGE, with BUTTONS (strings; one,
+OK, if NIL);
+DESTRUCTIVE, one of them, is marked as doing what cannot be undone. Returns the button pressed, on
+the frame it comes back, and otherwise NIL, as when the alert is dismissed. A desktop has no such
+alert here, and never returns a button: draw a DIALOG there. The :id is required."
+  (flet ((ask (context done)
+           (core:context-alert context (or title "") (or message "") (or buttons '("OK")) destructive
+                               done)))
+    (declare (dynamic-extent #'ask))
+    (ask-system 'alert-dialog id show #'ask)))
+
+(defun date-dialog (&key id show date)
+  "On a frame SHOW is true, show the system's date picker on DATE, a list (year month day), or on
+today. Returns the date picked, such a list, on the frame it comes back, and otherwise NIL. Only a
+phone has one. The :id is required."
+  (flet ((ask (context done)
+           (core:context-pick-date context date done)))
+    (declare (dynamic-extent #'ask))
+    (ask-system 'date-dialog id show #'ask)))
+
+(defun web-sign-in-dialog (&key id show url scheme)
+  "On a frame SHOW is true, show the web page at URL in the system's sign-in sheet, until it sends
+the person to an address that begins SCHEME: (a scheme of the app's own, as OAuth redirects to).
+Returns that address, on the frame it comes back, and otherwise NIL, as when the person closes the
+sheet. Only a phone has one. The :id is required."
+  (flet ((ask (context done)
+           (core:context-web-sign-in context url scheme done)))
+    (declare (dynamic-extent #'ask))
+    (ask-system 'web-sign-in-dialog id show #'ask)))
 
 ;;; --- a popover and a dialog ---
 ;;;
@@ -512,8 +638,8 @@ NIL. The :id is required."
       (if (zerop key) 1 key))))
 
 (defun escape-pressed-p (ui)
-  "Take Escape from the frame's keys, if it is there."
-  (let ((event (find #\Escape (ui:ui-keys ui) :key #'core:key-event-logical-key)))
+  "Take what cancels (see CORE:CANCEL-KEY-P) from the frame's keys, if it is there."
+  (let ((event (find-if #'core:cancel-key-p (ui:ui-keys ui))))
     (when event
       (ui:consume-key ui event)
       t)))

@@ -65,6 +65,8 @@
                 #:+key-end+
                 #:+key-page-up+
                 #:+key-page-down+
+                #:+key-insert+
+                #:+key-menu+
                 #:+key-delete-forward+
                 #:+modifier-shift+
                 #:+modifier-control+
@@ -75,6 +77,9 @@
                 #:+modifier-secondary-press+
                 #:shortcut-modifiers-p
                 #:command-modifiers-p
+                #:plain-modifiers-p
+                #:clipboard-key
+                #:cancel-key-p
                 #:modifier-down-p
                 #:pointer-event
                 #:make-pointer-event
@@ -109,6 +114,14 @@
                 #:make-menu-event
                 #:menu-event-menu
                 #:menu-event-item
+                #:edit-event
+                #:make-edit-event
+                #:edit-event-revision
+                #:edit-event-start
+                #:edit-event-end
+                #:edit-event-text
+                #:edit-event-selection-start
+                #:edit-event-selection-end
                 #:composition-event
                 #:make-composition-event
                 #:composition-event-kind
@@ -124,7 +137,36 @@
                 #:scale-event-scale
                 #:focus-event
                 #:make-focus-event
-                #:focus-event-focused-p)
+                #:focus-event-focused-p
+                #:touch-event
+                #:make-touch-event
+                #:touch-event-id
+                #:touch-event-kind
+                #:touch-event-x
+                #:touch-event-y
+                #:touch-event-pointer-kind
+                #:touch-event-pressure
+                #:insets-event
+                #:make-insets-event
+                #:insets-event-top
+                #:insets-event-right
+                #:insets-event-bottom
+                #:insets-event-left
+                #:insets-event-keyboard
+                #:trait-event
+                #:make-trait-event
+                #:trait-event-appearance
+                #:trait-event-font-scale
+                #:trait-event-reduced-motion-p
+                #:trait-event-high-contrast-p
+                #:back-gesture-event
+                #:make-back-gesture-event
+                #:back-gesture-event-phase
+                #:back-gesture-event-progress
+                #:back-gesture-event-edge
+                #:lifecycle-event
+                #:make-lifecycle-event
+                #:lifecycle-event-state)
   (:import-from #:almighty-bolt/stats
                 #:percentile
                 #:median
@@ -139,6 +181,7 @@
                 #:text-state-string
                 #:text-state-caret
                 #:text-state-anchor
+                #:text-state-upstream
                 #:text-state-selection-start
                 #:text-state-selection-end
                 #:text-state-selection-p
@@ -172,6 +215,8 @@
                 #:+command-unclip+
                 #:+command-rounded-stroke+
                 #:push-rounded-stroke
+                #:+command-backdrop+
+                #:push-backdrop-blur
                 #:+command-shadow+
                 #:push-shadow
                 #:+command-image+
@@ -294,12 +339,37 @@
                 #:context-clipboard-text
                 #:context-set-clipboard-text
                 #:context-choose-file
+                #:context-choose-photo
+                #:context-share
+                #:context-alert
+                #:context-pick-date
+                #:context-web-sign-in
                 #:context-file-chooser
                 #:context-appearance
                 #:context-native-menus-p
                 #:context-theme
                 #:context-cursor
                 #:context-window
+                #:context-safe-area
+                #:context-keyboard-inset
+                #:context-font-scale
+                #:context-reduced-motion-p
+                #:context-high-contrast-p
+                #:context-scroll-physics
+                #:context-input-traits #:context-takes-back-p
+                #:input-traits
+                #:make-input-traits
+                #:input-traits-keyboard-type
+                #:input-traits-return-key
+                #:input-traits-secure-p
+                #:input-traits-autocorrect-p
+                #:input-traits-text
+                #:input-traits-selection-start
+                #:input-traits-selection-end
+                #:input-traits-revision
+                #:context-haptic
+                #:context-haptics
+                #:apply-environment-event
                 #:+cursors+)
   (:import-from #:almighty-bolt/kept
                 #:session-let
@@ -433,6 +503,8 @@
            #:+key-end+
            #:+key-page-up+
            #:+key-page-down+
+           #:+key-insert+
+           #:+key-menu+
            #:+key-delete-forward+
            #:+modifier-shift+
            #:+modifier-control+
@@ -443,6 +515,9 @@
            #:+modifier-secondary-press+
            #:shortcut-modifiers-p
            #:command-modifiers-p
+           #:plain-modifiers-p
+           #:clipboard-key
+           #:cancel-key-p
            #:modifier-down-p
            #:pointer-event
            #:make-pointer-event
@@ -483,6 +558,14 @@
            #:make-menu-event
            #:menu-event-menu
            #:menu-event-item
+           #:edit-event
+           #:make-edit-event
+           #:edit-event-revision
+           #:edit-event-start
+           #:edit-event-end
+           #:edit-event-text
+           #:edit-event-selection-start
+           #:edit-event-selection-end
            #:composition-event
            #:make-composition-event
            #:composition-event-kind
@@ -499,11 +582,41 @@
            #:focus-event
            #:make-focus-event
            #:focus-event-focused-p
+           #:touch-event
+           #:make-touch-event
+           #:touch-event-id
+           #:touch-event-kind
+           #:touch-event-x
+           #:touch-event-y
+           #:touch-event-pointer-kind
+           #:touch-event-pressure
+           #:insets-event
+           #:make-insets-event
+           #:insets-event-top
+           #:insets-event-right
+           #:insets-event-bottom
+           #:insets-event-left
+           #:insets-event-keyboard
+           #:trait-event
+           #:make-trait-event
+           #:trait-event-appearance
+           #:trait-event-font-scale
+           #:trait-event-reduced-motion-p
+           #:trait-event-high-contrast-p
+           #:back-gesture-event
+           #:make-back-gesture-event
+           #:back-gesture-event-phase
+           #:back-gesture-event-progress
+           #:back-gesture-event-edge
+           #:lifecycle-event
+           #:make-lifecycle-event
+           #:lifecycle-event-state
            #:text-state
            #:make-text-state
            #:text-state-string
            #:text-state-caret
            #:text-state-anchor
+           #:text-state-upstream
            #:text-state-selection-start
            #:text-state-selection-end
            #:text-state-selection-p
@@ -536,6 +649,8 @@
            #:+command-unclip+
            #:+command-rounded-stroke+
            #:push-rounded-stroke
+           #:+command-backdrop+
+           #:push-backdrop-blur
            #:+command-shadow+
            #:push-shadow
            #:+command-image+
@@ -656,12 +771,37 @@
            #:context-clipboard-text
            #:context-set-clipboard-text
            #:context-choose-file
+           #:context-choose-photo
+           #:context-share
+           #:context-alert
+           #:context-pick-date
+           #:context-web-sign-in
            #:context-file-chooser
            #:context-appearance
            #:context-native-menus-p
            #:context-theme
            #:context-cursor
            #:context-window
+           #:context-safe-area
+           #:context-keyboard-inset
+           #:context-font-scale
+           #:context-reduced-motion-p
+           #:context-high-contrast-p
+           #:context-scroll-physics
+           #:context-input-traits #:context-takes-back-p
+           #:input-traits
+           #:make-input-traits
+           #:input-traits-keyboard-type
+           #:input-traits-return-key
+           #:input-traits-secure-p
+           #:input-traits-autocorrect-p
+           #:input-traits-text
+           #:input-traits-selection-start
+           #:input-traits-selection-end
+           #:input-traits-revision
+           #:context-haptic
+           #:context-haptics
+           #:apply-environment-event
            #:+cursors+
            #:session-let
            #:session-let*

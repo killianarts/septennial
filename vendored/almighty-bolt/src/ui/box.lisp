@@ -1,6 +1,7 @@
 (defpackage #:almighty-bolt/ui/box
   (:use #:cl)
-  (:local-nicknames (#:theme #:almighty-bolt/ui/theme))
+  (:local-nicknames (#:compat #:almighty-bolt/compat)
+                    (#:theme #:almighty-bolt/ui/theme))
   (:export #:box
            #:make-box
            #:box-key
@@ -75,9 +76,11 @@
   (font nil)
   ;; A packed colour, or NIL for the theme's (text for a label, the panel colour for a panel). NIL
   ;; and not 0, since 0 is a colour: black with nothing of it showing.
-  (color nil :type (or null (unsigned-byte 32)))
+  ;; (Its type and BORDER-COLOR's are left off but on SBCL: ECL 26.5.5 compiles them, in a structure
+  ;; this long, with warnings.)
+  (color nil :type #+sbcl (or null (unsigned-byte 32)) #-sbcl t)
   ;; The colour and width of a panel's or a pressable's edge, or NIL for none.
-  (border-color nil :type (or null (unsigned-byte 32)))
+  (border-color nil :type #+sbcl (or null (unsigned-byte 32)) #-sbcl t)
   (border-width 0f0 :type single-float)
   ;; How its edge is dashed, (dash . gap) in points, or NIL for a solid edge.
   (border-dash nil :type list)
@@ -133,8 +136,8 @@
   (y 0f0 :type single-float)
   (w 0f0 :type single-float)
   (h 0f0 :type single-float)
-  (layout-hash 0 :type (unsigned-byte 62))
-  (paint-hash 0 :type (unsigned-byte 62))
+  (layout-hash 0 :type compat:hash)
+  (paint-hash 0 :type compat:hash)
   ;; True when laid-out content extends past this box's own width or height.
   (overflows nil :type boolean))
 
@@ -143,7 +146,7 @@
   "True if BOX cuts off children laid out past its edges: scroll, lazy list, pane, stage, or a
 container given a greatest width or height."
   (let ((kind (box-kind box)))
-    (or (eq kind :scroll) (eq kind :lazy-list) (eq kind :pane) (eq kind :stage)
+    (or (eq kind :scroll) (eq kind :lazy-list) (eq kind :pane) (eq kind :stage) (eq kind :pages)
         (>= (box-max-w box) 0f0) (>= (box-max-h box) 0f0))))
 
 (declaim (inline box-aux-doubles))

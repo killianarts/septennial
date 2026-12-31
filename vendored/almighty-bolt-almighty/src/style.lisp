@@ -94,7 +94,9 @@ the theme does not say what colors its faces have, its ink or its paper, whichev
             (t (drawing:paper theme))))))
 
 (defun outline-color (enabled)
-  (if enabled (drawing:outline) (bolt:theme-setting (bolt:current-theme) :button-disabled)))
+  (if enabled
+      (drawing:outline)
+      (drawing:extra-color :line-disabled (bolt:theme-setting (bolt:current-theme) :button-disabled))))
 
 ;;; --- faces ---
 
@@ -335,7 +337,7 @@ color, and as dark as ink if it is a gray."
   "The color of the frame of a field of CONTEXT, as PAINT-FIELD-CHROME is given it."
   (let ((border (bolt:theme-setting (bolt:current-theme) :field-border)))
     (cond (invalid (drawing:extra-color :field-invalid-border border))
-          ((eq context :code-view) (drawing:extra-color :secondary border))
+          ((eq context :code-view) (drawing:extra-color :rule border))
           (t border))))
 
 (defun invalid-stipple (fill enabled)
@@ -448,7 +450,7 @@ on its page. A toggle that is on keeps its color when it is not enabled, so its 
          ;; Words over a dotted line.
          (when (eq state :normal)
            (bolt:push-rounded-stroke canvas (+ x 2f0) (+ y h -2f0) (max 0f0 (- w 4f0)) 1f0 0f0 1f0
-                                     (drawing:extra-color :rule (bolt:theme-setting (bolt:current-theme) :dim-text))
+                                     (bolt:theme-setting (bolt:current-theme) :dim-text)
                                      1f0 2f0))
          (when focused
            (bolt:paint-focus style canvas x y w h :radius 0f0))
@@ -549,7 +551,7 @@ on its page. A toggle that is on keeps its color when it is not enabled, so its 
   (when focused
     (bolt:paint-focus style canvas x y w h :radius 0f0))
   (when rule
-    (bolt:push-rect canvas x (+ y h -2f0) w 2f0 (drawing:extra-color :secondary (drawing:ink))))
+    (bolt:push-rect canvas x (+ y h -2f0) w 2f0 (drawing:extra-color :rule (drawing:ink))))
   (dotimes (i count)
     (let ((left (+ x (svref lefts i)))
           (width (svref widths i)))
@@ -736,7 +738,7 @@ if the theme's :EXTRA has those that KEYS name."
         (bolt:push-pattern canvas :checkerboard x y w h 0f0 fill (invalid-stipple fill enabled))
         (bolt:push-rect canvas x y w h fill))
     (cond ((not enabled)
-           (bolt:push-rounded-stroke canvas x y w h 0f0 1f0 (bolt:theme-setting theme :button-disabled) 2f0 2f0))
+           (bolt:push-rounded-stroke canvas x y w h 0f0 1f0 (outline-color nil) 2f0 2f0))
           (t
            (bolt:push-rounded-stroke canvas x y w h 0f0 (if invalid 2f0 1f0) border)))))
 
@@ -814,7 +816,7 @@ if the theme's :EXTRA has those that KEYS name."
     (drawing:draw-stipple-shadow canvas x y w h 2f0)
     (bolt:push-rect canvas x y w h (bolt:theme-setting theme :tooltip))
     (bolt:push-rounded-stroke canvas x y w h 0f0 1f0 (drawing:outline))
-    (bolt:push-rect canvas x y 2f0 h (drawing:extra-color :secondary (drawing:ink theme)))
+    (bolt:push-rect canvas x y 2f0 h (drawing:extra-color :rule (drawing:ink theme)))
     (bolt:theme-setting theme :tooltip-text)))
 
 (defmethod bolt:paint-toast-chrome ((style almighty-style) canvas x y w h)
@@ -827,7 +829,7 @@ if the theme's :EXTRA has those that KEYS name."
 
 (defmethod bolt:paint-gutter-chrome ((style almighty-style) canvas x y width height)
   (let* ((theme (bolt:current-theme))
-         (rule (drawing:extra-color :secondary (bolt:theme-setting theme :field-border)))
+         (rule (drawing:extra-color :rule (bolt:theme-setting theme :field-border)))
          (rule-x (+ x width)))
     (bolt:push-rect canvas x y width height (bolt:theme-setting theme :background))
     (bolt:push-rect canvas (- rule-x 2f0) y 1f0 height rule)

@@ -88,9 +88,13 @@ that leaves one out has the color that is worked out:
   pale `:face-primary` and `:face-ink` colors and a dark `:button-text`, as
   `:almighty-dark` has.
 - `:line`, the outline of faces, tracks and what floats, and the stipple of
-  shadows; `:rule`, dividers, splitters and the heads of panels and dialogs;
-  `:secondary`, what is live: the rule of tabs, a slider's value on a line, a
-  spinner, the frame of a code view, a splitter in hand, the bar of a tooltip.
+  shadows; `:line-disabled`, the outline of what is not enabled; `:rule`, the
+  other borders: dividers, splitters, the rule of tabs, the frames of popovers,
+  dialogs and code views, the heads of panels and the bar of a tooltip. Where
+  the page is dark, make these dark too: a bright border draws the eye away from
+  what is inside it.
+- `:secondary`, what is live: a slider's value on a line, a spinner, a splitter
+  in hand.
 - `:light` and `:light-disabled`, the light on a face; `:shade`, its foot, and
   `:shade-warm`, the same on primary and chosen faces; `:well-shade`, inside a
   field; `:groove` and `:groove-lit`; `:track-shade` and `:track-shade-soft`;
@@ -128,8 +132,7 @@ given):
            :diamond-chosen-top "#ffd9c4" :diamond-chosen-upper "#ffc9ad"
            :diamond-chosen-lower "#ff9f6b" :diamond-chosen-foot "#ee8a55"
            :diamond-pressed-top "#d67844" :diamond-pressed-upper "#dc7f4b"
-           :diamond-pressed-lower "#ec9a70" :diamond-pressed-foot "#f2a57d"
-           :rule "#ff9f6b"))
+           :diamond-pressed-lower "#ec9a70" :diamond-pressed-foot "#f2a57d"))
 ```
 
 ## A style of your own

@@ -3,6 +3,7 @@
   (:local-nicknames (#:hash #:almighty-bolt/ui/hash)
                     (#:box #:almighty-bolt/ui/box)
                     (#:ui #:almighty-bolt/ui/ui)
+                    (#:physics #:almighty-bolt/ui/physics)
                     (#:text-edit #:almighty-bolt/text-edit)
                     (#:core #:almighty-bolt/internals)
                     (#:theme #:almighty-bolt/ui/theme)
@@ -41,6 +42,9 @@
            #:spinner
            #:+spinner-steps+
            #:list-box
+           #:make-typing
+           #:typed-letter
+           #:find-typed
            #:progress
            #:image
            #:canvas
@@ -61,6 +65,11 @@
            #:scroll-state-content-height
            #:scroll-state-viewport-height
            #:scroll-state-following
+           #:scroll-state-over
+           #:scroll-state-stretch
+           #:scroll-state-refreshing
+           #:scroll-state-pullable-p
+           #:safe-area
            #:+ring-reach+
            #:lazy-list
            #:begin-lazy-list
@@ -86,12 +95,22 @@
            #:text-press
            #:index-at
            #:press-text
+           #:text-press-controls
+           #:text-press-grab
+           #:text-press-selects
+           #:touch-selected
+           #:selection-controls
+           #:selection-state
+           #:selection-state-state
            #:drag-text
            #:choice-state
            #:choice-state-lefts
            #:choice-state-widths
            #:choice-state-tops
            #:choice-state-option-height
+           #:make-choice-state
+           #:track-click
+           #:choice-state-badges
            #:list-state
            #:list-state-top
            #:canvas-state
@@ -143,14 +162,18 @@ in, in the theme it is described in."
   "Resolve and cache FACE's platform font, line step and baseline on CONTEXT."
   (let* ((cache (core:context-face-cache context))
          (entry (or (gethash face cache)
-                    (let* ((font (core:context-font context
+                    ;; As large as the person has set text to be.
+                    (let* ((scale (core:context-font-scale context))
+                           (font (core:context-font context
                                                     (theme:face-family face)
-                                                    (theme:face-size face)
+                                                    (* (theme:face-size face) scale)
                                                     (theme:face-weight face)
                                                     (theme:face-tracking face))))
                       (multiple-value-bind (ascent descent) (core:context-font-metrics context font)
                         (let* ((natural (float (+ ascent descent) 1f0))
-                               (step (or (theme:face-line-height face) natural))
+                               (step (if (theme:face-line-height face)
+                                         (* (theme:face-line-height face) scale)
+                                         natural))
                                (baseline (+ (float ascent 1f0) (* 0.5f0 (- step natural))))
                                (new (make-face-entry font step baseline)))
                           (setf (gethash face cache) new)
@@ -307,6 +330,43 @@ or column it is in; one that takes a share makes what is in it as wide as it is.
                (box:box-flex ,box) (float ,flex 1f0))
          ,@body))))
 
+(defun safe-area-padding (box edges keyboard)
+  "Pad BOX in from the EDGES of the window by what the system's parts, and with KEYBOARD the software
+keyboard, take of them."
+  (let* ((context (ui:ui-context ui:*ui*))
+         (safe (and context (core:context-safe-area context))))
+    (when context
+      (flet ((inset (edge index)
+               (if (member edge edges) (aref safe index) 0f0)))
+        (setf (box:box-pad-top box) (inset :top 0)
+              (box:box-pad-right box) (inset :right 1)
+              (box:box-pad-bottom box) (max (inset :bottom 2)
+                                            (if keyboard (core:context-keyboard-inset context) 0f0))
+              (box:box-pad-left box) (inset :left 3))))))
+
+(defmacro safe-area ((&key id (edges ''(:top :right :bottom :left)) (keyboard t) (flex 0))
+                     &body body)
+  "One child, kept in from the edges of the window by what a phone's status bar, rounded corners and
+home indicator take of them (EDGES, those of :TOP, :RIGHT, :BOTTOM and :LEFT to keep clear of), and,
+with KEYBOARD, by the software keyboard at the bottom. At the root of an app it fills the window. On a
+desktop, which has none of these, it takes no room."
+  (let ((box (gensym "BOX"))
+        (root (gensym "ROOT")))
+    `(let ((,root (null (ui:ui-parent ui:*ui*))))
+       (with-container (,box :padding :id ,id)
+         (safe-area-padding ,box ,edges ,keyboard)
+         (when ,root
+           (fill-window ,box))
+         (setf (box:box-flex ,box) (float ,flex 1f0))
+         ,@body))))
+
+(defun fill-window (box)
+  "Make BOX, at the root, as large as the window."
+  (let ((context (ui:ui-context ui:*ui*)))
+    (when context
+      (setf (box:box-min-w box) (core:context-width context)
+            (box:box-min-h box) (core:context-height context)))))
+
 (defun shadows (designator)
   "The shadows DESIGNATOR says, each (x y blur spread color) with the colour packed, in the order they
 are drawn. DESIGNATOR is NIL (none), a shadow, (:x :y :blur :spread :color), each optional: moved X
@@ -445,7 +505,7 @@ and true if it was clicked this frame."
       (when (track-click ui key)
         (setf clicked t))
       (when (= (ui:ui-focus ui) key)
-        (dolist (event (copy-list (ui:ui-keys ui)))
+        (dolist (event (ui:plain-keys ui))
           (when (member (core:key-event-logical-key event) '(#\Space #\Return))
             (ui:consume-key ui event)
             (setf clicked t)))))
@@ -619,6 +679,8 @@ the way down it was dragged to, or :PAGE and -1 or 1 for a press above or below 
           (cond
             ((not held)
              (when (and (< shown-fraction 1f0)
+                        ;; A finger scrolls what is in the window, and takes no hold of the bar.
+                        (not (ui:ui-touch-p ui))
                         (>= pointer-x (- (+ (ui:rect-x rect) (ui:rect-w rect))
                                          (style:style-metric style :scrollbar-inset))))
                (ui:consume-press ui)
@@ -677,9 +739,127 @@ moves it toward 0, and a negative one toward MOST."
   ;; allowed then: while that width is the same, the next layout starts where this one ended, so
   ;; that a scroll lays out once and what is inside keeps the width its text was broken at.
   (bar nil)
-  (bar-width -1f0 :type single-float))
+  (bar-width -1f0 :type single-float)
+  ;; What a finger does to it: the points that show past an end (:IOS), negative past the top; the
+  ;; stretch (:ANDROID), a share of the window; and the motion it goes on with, or NIL.
+  (over 0f0 :type single-float)
+  (stretch 0f0 :type single-float)
+  (motion nil)
+  ;; How tall the window was when the container was last described: a window made shorter (a
+  ;; software keyboard) is moved to keep what has the keyboard in sight.
+  (shown-viewport 0f0 :type single-float)
+  ;; Pulling down past the top: what to call when the finger lets go far enough, or NIL, and whether
+  ;; the app says it is at it.
+  (on-refresh nil)
+  (refreshing nil))
 
-(defun begin-scroll (id height flex &key (gap 0) (cross-align :start) width min-width min-height max-width max-height)
+(defconstant +refresh-pull+ 56f0 "How far past its top a list is pulled to be refreshed, in points.")
+
+(defun scroll-state-pullable-p (state)
+  (and (scroll-state-on-refresh state) t))
+
+(defmethod ui:drag-scrolls ((state scroll-state) dy)
+  (let ((offset (scroll-state-offset state))
+        (most (- (scroll-state-content-height state) (scroll-state-viewport-height state))))
+    (when (> most 0d0)
+      (if (or (and (plusp dy) (> offset 0d0))
+              (and (minusp dy) (< offset most)))
+          :can
+          :end))))
+
+(defmethod ui:drag-moving-p ((state scroll-state))
+  (and (scroll-state-motion state) t))
+
+(defun finger-scroll (ui key state)
+  "Move what the scroll container or lazy list KEY shows by what a finger on it has done, or by the
+motion it went on with when the finger lifted, asking for frames while it moves. STATE's sizes are
+those of the last layout."
+  (let ((context (ui:ui-context ui))
+        (delta (ui:take-drag-delta ui key))
+        (viewport (scroll-state-viewport-height state)))
+    (when (or delta (scroll-state-motion state)
+              (/= (scroll-state-over state) 0f0) (/= (scroll-state-stretch state) 0f0))
+      (let* ((android (and context (eq (core:context-scroll-physics context) :android)))
+             (most (max 0d0 (- (scroll-state-content-height state) viewport)))
+             (before (scroll-state-offset state))
+             (offset (max 0d0 (min before most)))
+             (now (core:now-ns)))
+        (when delta
+          (setf (scroll-state-motion state) nil)
+          (unless (zerop delta)
+            (let* ((pull (if android
+                             (* (scroll-state-stretch state) viewport)
+                             (physics:rubber-pull (scroll-state-over state) viewport)))
+                   (to (- (+ offset pull) delta))
+                   (past (float (- to (max 0d0 (min to most))) 1f0)))
+              (setf offset (max 0d0 (min to most)))
+              (if android
+                  (setf (scroll-state-stretch state) (if (plusp viewport)
+                                                         (max -1f0 (min 1f0 (/ past viewport)))
+                                                         0f0))
+                  (setf (scroll-state-over state) (physics:rubber-band past viewport)))))
+          (let ((speed (ui:take-drag-release ui key)))
+            (when speed
+              ;; Let go of, pulled far enough past its top: the app is told to refresh it.
+              (when (and (scroll-state-on-refresh state) (not (scroll-state-refreshing state))
+                         (>= (- (if android
+                                    (* (scroll-state-stretch state) viewport)
+                                    (scroll-state-over state)))
+                             +refresh-pull+))
+                (when context
+                  (core:context-haptic context :light))
+                (funcall (scroll-state-on-refresh state))
+                (setf (ui:ui-consumed ui) t))
+              ;; The offset goes the other way from the finger.
+              (let ((velocity (- speed)))
+                (setf (scroll-state-motion state)
+                      (cond ((/= (scroll-state-over state) 0f0)
+                             (physics:over-motion now (scroll-state-over state) velocity))
+                            ((/= (scroll-state-stretch state) 0f0)
+                             (physics:stretch-motion now (scroll-state-stretch state) 0f0))
+                            ((< (abs velocity) physics:+least-fling-speed+) nil)
+                            (android (physics:spline-motion now offset velocity))
+                            (t (physics:fling-motion now offset velocity)))))))
+          (when context
+            (core:request-frame context)))
+        ;; Left past an end with no finger on it: back it comes.
+        (unless (or (scroll-state-motion state) delta)
+          (cond ((/= (scroll-state-over state) 0f0)
+                 (setf (scroll-state-motion state)
+                       (physics:over-motion now (scroll-state-over state) 0f0)))
+                ((/= (scroll-state-stretch state) 0f0)
+                 (setf (scroll-state-motion state)
+                       (physics:stretch-motion now (scroll-state-stretch state) 0f0)))))
+        (let ((motion (scroll-state-motion state)))
+          (when motion
+            (multiple-value-bind (to over stretch next) (physics:motion-at motion now most viewport)
+              (when to
+                (setf offset to))
+              (setf (scroll-state-over state) over
+                    (scroll-state-stretch state) stretch
+                    (scroll-state-motion state) next))
+            (when context
+              (core:request-frame context))))
+        (setf (scroll-state-offset state) offset)
+        (unless (= offset before)
+          (setf (scroll-state-following state) nil))))))
+
+(defun stop-scrolling (state)
+  "The wheel or the bar moved STATE: whatever a finger left it doing is over."
+  (setf (scroll-state-motion state) nil
+        (scroll-state-over state) 0f0
+        (scroll-state-stretch state) 0f0))
+
+(defun set-refresh (ui state refreshing on-refresh)
+  "Note that the scroll container or lazy list whose state is STATE is refreshed by pulling."
+  (setf (scroll-state-on-refresh state) on-refresh
+        (scroll-state-refreshing state) refreshing)
+  ;; What says it is at it turns.
+  (when (and refreshing (ui:ui-context ui))
+    (core:request-frame (ui:ui-context ui))))
+
+(defun begin-scroll (id height flex &key (gap 0) (cross-align :start) width min-width min-height max-width max-height
+                                        refreshing on-refresh)
   (let* ((ui ui:*ui*)
          (box (ui:open-box ui :scroll :id (or id (required-id 'scroll))))
          (state (ui:state-of ui (box:box-key box) #'make-scroll-state)))
@@ -692,6 +872,8 @@ moves it toward 0, and a negative one toward MOST."
           (box:box-cross-align box) cross-align
           (box:box-data box) state
           (scroll-state-first-inside state) (ui:ui-count ui))
+    (set-refresh ui state refreshing on-refresh)
+    (finger-scroll ui (box:box-key box) state)
     box))
 
 (defun inside-scroll-p (ui scroll key)
@@ -721,11 +903,15 @@ end when more is put there (its layout puts it there)."
                (or (= (ui:ui-hot ui) key) (inside-scroll-p ui box (ui:ui-hot ui))))
       (multiple-value-bind (dx dy) (ui:consume-wheel ui)
         (declare (ignore dx))
+        (unless (zerop dy)
+          (stop-scrolling state))
         (decf offset (* dy (float core:+points-per-line+ 1d0)))))
     (when (plusp most)
       (multiple-value-bind (action amount)
           (work-scrollbar ui box (float (/ viewport (scroll-state-content-height state)) 1f0)
                           (float (/ (max 0d0 (min offset most)) most) 1f0) :scroll)
+        (when action
+          (stop-scrolling state))
         (case action
           (:to (setf offset (* most amount)))
           ;; A line of what was in the window stays in it.
@@ -734,7 +920,9 @@ end when more is put there (its layout puts it there)."
     (setf (box:box-look box) (if (scrollbar-held-p ui box) 2 0))
     ;; The keyboard came to something inside: show all of it, moving the window as little as can be.
     (let ((focus (ui:ui-focus ui)))
-      (when (and rect (/= focus (scroll-state-last-focus state)) (/= focus 0)
+      (when (and rect (/= focus 0)
+                 (or (/= focus (scroll-state-last-focus state))
+                     (< (scroll-state-viewport-height state) (scroll-state-shown-viewport state)))
                  (inside-scroll-p ui box focus))
         (let ((target (ui:rect-of ui focus)))
           (when target
@@ -744,30 +932,35 @@ end when more is put there (its layout puts it there)."
               (cond ((< (- top +ring-reach+) offset) (setf offset (- top +ring-reach+)))
                     ((> (+ bottom +ring-reach+) (+ offset viewport))
                      (setf offset (- (+ bottom +ring-reach+) viewport))))))))
-      (setf (scroll-state-last-focus state) focus))
+      (setf (scroll-state-last-focus state) focus
+            (scroll-state-shown-viewport state) (scroll-state-viewport-height state)))
     (setf offset (max 0d0 (min offset most)))
     (setf (scroll-state-offset state) offset
           (box:box-n1 box) (float offset 1f0)
           ;; Following: at the end (where the wheel left it, or where it was), so that the layout
           ;; keeps it at the end of what is inside now.
-          (scroll-state-following state) (and follow (>= offset (- most 0.5d0))))
+          (scroll-state-following state) (and follow (not (scroll-state-motion state))
+                                             (>= offset (- most 0.5d0))))
     (ui:close-box ui)
     nil))
 
 (defmacro scroll ((&key id height width min-width min-height max-width max-height
-                        (gap 0) (cross-align :start) (flex 0) follow) &body body)
+                        (gap 0) (cross-align :start) (flex 0) follow refreshing on-refresh)
+                  &body body)
   "What BODY describes, one under another, in a window that the wheel moves up and down. The window
 is HEIGHT points tall where the container is not given a height (in a column, which gives only the
 room it has), or as tall as what is inside; FLEX gives it a share of a column's free space. GAP and
 CROSS-ALIGN lay out the children as in COLUMN. With FOLLOW, the window stays at the end while it is
 there, as more is put at the end (a log, a REPL, a chat); the wheel takes it back from the end, and
-it follows again once it is at the end again. The :id is required: the place the window is at is kept
-by it."
+it follows again once it is at the end again. ON-REFRESH is a function of no arguments that a finger
+pulling down past the top calls when it lets go (pull to refresh); while REFRESHING is true, a spinner
+shows at the top. The :id is required: the place the window is at is kept by it."
   (let ((box (gensym "BOX")))
     `(let ((,box (begin-scroll ,id ,height ,flex :gap ,gap :cross-align ,cross-align
                                                  :width ,width :min-width ,min-width
                                                  :min-height ,min-height :max-width ,max-width
-                                                 :max-height ,max-height)))
+                                                 :max-height ,max-height
+                                                 :refreshing ,refreshing :on-refresh ,on-refresh)))
        (unwind-protect
             (progn ,@body nil)
          (end-scroll ,box ,follow)))))
@@ -784,7 +977,8 @@ by it."
 (defconstant +lazy-list-height+ 400f0
   "How tall a lazy list is when it is given no height and nothing gives it one.")
 
-(defun begin-lazy-list (id count row-height height width flex &key min-width min-height max-width max-height)
+(defun begin-lazy-list (id count row-height height width flex &key min-width min-height max-width max-height
+                                                                     refreshing on-refresh)
   (let* ((ui ui:*ui*)
          (box (ui:open-box ui :lazy-list :id (or id (required-id 'lazy-list))))
          (state (ui:state-of ui (box:box-key box) #'make-scroll-state))
@@ -800,6 +994,8 @@ by it."
           (box:box-data box) state
           (scroll-state-content-height state) (* count (float row-height 1d0))
           (scroll-state-first-inside state) (ui:ui-count ui))
+    (set-refresh ui state refreshing on-refresh)
+    (finger-scroll ui (box:box-key box) state)
     ;; Where the window is, kept inside what there is now (the list may have become shorter).
     (let* ((viewport (float (lazy-list-viewport box state) 1d0))
            (offset (max 0d0 (min (scroll-state-offset state)
@@ -840,7 +1036,9 @@ column of its own whose id is what KEY returns for the item (or, with no KEY, it
     nil))
 
 (defmacro lazy-list ((var items &key id key (row-height 24) height width
-                           min-width min-height max-width max-height (flex 0) follow) &body body)
+                           min-width min-height max-width max-height (flex 0) follow
+                           refreshing on-refresh)
+                     &body body)
   "A list of ITEMS (a vector, or a list) in a window that the wheel moves up and down, of which only
 the rows that show are described: BODY is run for each of them with VAR bound to its item, and what it
 describes is the row, ROW-HEIGHT points tall. KEY is a function that gives an item's id, so that what
@@ -848,13 +1046,14 @@ is kept for a row (a caret, the keyboard) stays with its item when the items are
 KEY, a row is known by its index. The window is HEIGHT points tall where nothing gives it a height
 (400 if there is no HEIGHT), and FLEX gives it a share of a column's free space; it is WIDTH points
 wide, or as wide as it is allowed to be. With FOLLOW, the window stays at the end as items are
-appended. The :id is required."
+appended. REFRESHING and ON-REFRESH are pull to refresh, as for SCROLL. The :id is required."
   (let ((box (gensym "BOX"))
         (list (gensym "ITEMS")))
     `(let* ((,list ,items)
             (,box (begin-lazy-list ,id (length ,list) ,row-height ,height ,width ,flex
                                    :min-width ,min-width :min-height ,min-height
-                                   :max-width ,max-width :max-height ,max-height)))
+                                   :max-width ,max-width :max-height ,max-height
+                                   :refreshing ,refreshing :on-refresh ,on-refresh)))
        (unwind-protect
             (progn (lazy-list-rows ,box ,list ,key (lambda (,var) (declare (ignorable ,var)) ,@body))
                    nil)
@@ -872,7 +1071,13 @@ appended. The :id is required."
   (unit :char)
   ;; The word or line the press chose.
   (from 0 :type fixnum)
-  (to 0 :type fixnum))
+  (to 0 :type fixnum)
+  ;; While a finger's knobs and bar are up, where it was pressed, (x . y); and while a knob is
+  ;; dragged, (dx dy fixed-end).
+  (controls nil)
+  (grab nil)
+  ;; True while the text takes a long press: it can be selected.
+  (selects nil))
 
 (defun index-at (context font string x)
   "Two values: the place between characters of STRING nearest X, and the character X is over."
@@ -893,13 +1098,27 @@ appended. The :id is required."
                 (text-press-to press) to)
           (text-edit:text-select-units state character unit from to)))))
 
-(defun drag-text (press state index character)
+(defun drag-text (press state index character &optional upstream)
   "The text STATE with the button still down after a press, and the pointer at INDEX (over
-CHARACTER): the selection goes from the press to there, by what the press selected by."
+CHARACTER): the selection goes from the press to there, by what the press selected by. UPSTREAM is
+TEXT-PLACE-CARET's; the frame that takes a press looks at the button still down, so it says it for
+the press as well."
   (if (eq (text-press-unit press) :char)
-      (core:text-place-caret state index :extend t)
+      (core:text-place-caret state index :extend t :upstream upstream)
       (text-edit:text-select-units state character (text-press-unit press)
                                    (text-press-from press) (text-press-to press))))
+
+(defun touch-selected (ui press text)
+  "Note, after a press by UI's pointer that made the text-state TEXT of the widget whose state is
+PRESS, whether a finger selected something: what a finger uses on a selection shows for it."
+  (setf (text-press-controls press)
+        (and (ui:ui-touch-p ui)
+             (core:text-state-selection-p text)
+             (cons (ui:ui-pointer-x ui) (ui:ui-pointer-y ui)))))
+
+(defgeneric selection-controls (ui key selection index-at)
+  (:documentation "What a finger uses on the text of the box KEY, whose SELECTION it is (see the
+edit bar, which is described after the widgets)."))
 
 ;;; --- text ---
 
@@ -926,7 +1145,8 @@ text nearest them and the character they are over."
       (setf (selection-state-state selection) (core:make-text-state text :caret 0)))
     (setf (box:box-interactive box) t
           (box:box-n2 box) 1f0
-          (box:box-data box) selection)
+          (box:box-data box) selection
+          (text-press-selects selection) t)
     (ui:want-cursor ui key :text)
     (let ((x (ui:ui-pointer-x ui)) (y (ui:ui-pointer-y ui)))
       (when (and (= (ui:ui-hot ui) key) (ui:ui-pressed ui))
@@ -936,7 +1156,8 @@ text nearest them and the character they are over."
         (multiple-value-bind (index character) (funcall index-at x y)
           (setf (selection-state-state selection)
                 (press-text selection (selection-state-state selection) index character
-                            (ui:ui-click-count ui)))))
+                            (ui:ui-click-count ui))))
+        (touch-selected ui selection (selection-state-state selection)))
       (when (and (= (ui:ui-active ui) key) (ui:ui-down ui))
         (multiple-value-bind (index character) (funcall index-at x y)
           (setf (selection-state-state selection)
@@ -946,21 +1167,22 @@ text nearest them and the character they are over."
         (setf (ui:ui-active ui) 0)))
     (when (= (ui:ui-focus ui) key)
       (dolist (event (copy-list (ui:ui-keys ui)))
-        (let ((character (core:key-event-logical-key event))
-              (modifiers (core:key-event-modifiers event)))
-          (when (and (eq (core:key-event-kind event) :down)
-                     (characterp character)
-                     (core:shortcut-modifiers-p modifiers))
-            (cond ((char-equal character #\a)
-                   (ui:consume-key ui event)
-                   (setf (selection-state-state selection)
-                         (core:text-select-all (selection-state-state selection))))
-                  ((char-equal character #\c)
-                   (ui:consume-key ui event)
-                   (let ((state (selection-state-state selection)))
-                     (when (core:text-state-selection-p state)
-                       (core:context-set-clipboard-text (ui:ui-context ui)
-                                                        (core:text-state-selected-string state))))))))))
+        (let ((character (core:key-event-logical-key event)))
+          (cond ((eq (core:clipboard-key event) :copy)
+                 (ui:consume-key ui event)
+                 (let ((state (selection-state-state selection)))
+                   (when (core:text-state-selection-p state)
+                     (core:context-set-clipboard-text (ui:ui-context ui)
+                                                      (core:text-state-selected-string state)))))
+                ((and (eq (core:key-event-kind event) :down)
+                      (characterp character)
+                      (eql (core:key-event-modifiers event) core:+modifier-shortcut+)
+                      (char-equal character #\a))
+                 (ui:consume-key ui event)
+                 (setf (selection-state-state selection)
+                       (core:text-select-all (selection-state-state selection))))))))
+    (when (or (ui:ui-touch-p ui) (text-press-controls selection))
+      (selection-controls ui key selection index-at))
     (setf (box:box-look box) (look-of ui key t))))
 
 (defun text-face (font size weight role)
@@ -1067,6 +1289,7 @@ its ascent and descent). LIVE, SELECTABLE, SIZE, WEIGHT and FONT are as for a la
           (box:box-flex box) (float flex 1f0)
           (box:box-n3 box) (if live 1 0)
           (box:box-data box) state)
+    (setf (text-press-selects state) nil)
     (when selectable
       (select-text ui box state (lambda (x y) (paragraph-index-at ui box state x y))))
     (ui:close-box ui)
@@ -1143,7 +1366,7 @@ foreground colour."
       (when (track-click ui key)
         (setf clicked t))
       (when (= (ui:ui-focus ui) key)
-        (dolist (event (copy-list (ui:ui-keys ui)))
+        (dolist (event (ui:plain-keys ui))
           (when (member (core:key-event-logical-key event) '(#\Space #\Return))
             (ui:consume-key ui event)
             (setf clicked t)))))
@@ -1218,11 +1441,14 @@ MAXIMUM and STEP are integers, the returned value is an integer."
             (ui:consume-release ui)
             (setf (ui:ui-active ui) 0)))
         (when (= (ui:ui-focus ui) key)
-          (dolist (event (copy-list (ui:ui-keys ui)))
+          (dolist (event (ui:plain-keys ui))
             (let* ((k (core:key-event-logical-key event))
                    (delta (or step-d (/ range 20)))
+                   (page (max delta (/ range 5)))
                    (moved (cond ((or (eql k core:+key-left+) (eql k core:+key-down+)) (- new delta))
                                 ((or (eql k core:+key-right+) (eql k core:+key-up+)) (+ new delta))
+                                ((eql k core:+key-page-down+) (- new page))
+                                ((eql k core:+key-page-up+) (+ new page))
                                 ((eql k core:+key-home+) min-d)
                                 ((eql k core:+key-end+) max-d))))
               (when moved
@@ -1251,7 +1477,9 @@ MAXIMUM and STEP are integers, the returned value is an integer."
   (lefts #() :type simple-vector)
   (tops #() :type simple-vector)
   (widths #() :type simple-vector)
-  (option-height 0f0 :type single-float))
+  (option-height 0f0 :type single-float)
+  ;; A tab bar's badges, each a string or NIL, beside its titles.
+  (badges '() :type list))
 
 (defun resolve-option-labels (options label)
   (if label
@@ -1313,7 +1541,7 @@ NIL. Returns the index (or key when :KEY is given) now and whether the person ch
                   (setf new i)
                   (return)))))))
       (when (= (ui:ui-focus ui) box-key)
-        (dolist (event (copy-list (ui:ui-keys ui)))
+        (dolist (event (ui:plain-keys ui))
           (let ((k (core:key-event-logical-key event))
                 (count (length labels)))
             (cond ((and (or (eql k core:+key-left+) (eql k core:+key-up+)) (plusp new))
@@ -1346,7 +1574,7 @@ NIL. Returns the index (or key when :KEY is given) now and whether the person ch
       (when (track-click ui key)
         (setf new (not new)))
       (when (= (ui:ui-focus ui) key)
-        (dolist (event (copy-list (ui:ui-keys ui)))
+        (dolist (event (ui:plain-keys ui))
           (when (eql (core:key-event-logical-key event) #\Space)
             (ui:consume-key ui event)
             (setf new (not new))))))
@@ -1393,13 +1621,75 @@ with a spinner showing is not at rest."
     (ui:close-box ui:*ui*)
     nil))
 
+;;; --- finding a row by typing it ---
+
+(defstruct (typing (:constructor make-typing ()))
+  ;; What has been typed to find a row by its first letters, and when, in internal time.
+  (text "" :type string)
+  (at 0 :type integer))
+
+(defun typed-letter (event)
+  "The character the key EVENT types to find a row by, or NIL: one that types, with no command's
+modifier (on a Mac it may be with Option)."
+  (let ((k (core:key-event-logical-key event)))
+    (and (characterp k)
+         (graphic-char-p k)
+         (char/= k #\Space)
+         ;; Not an arrow or another key with no character of its own.
+         (not (<= #xE000 (char-code k) #xF8FF))
+         (not (core:command-modifiers-p (core:key-event-modifiers event)))
+         k)))
+
+(defun find-typed (typing character labels current)
+  "The place among LABELS (strings; anything else is passed over) of the row that CHARACTER, typed
+after what TYPING holds, finds, or NIL, with CURRENT the row the keyboard is on (or -1). The next
+letter typed within a second adds to the first ones. A letter on its own, or the same one again, goes
+on to the next row that begins with it, round."
+  (let ((now (get-internal-real-time)))
+    (when (> (- now (typing-at typing)) internal-time-units-per-second)
+      (setf (typing-text typing) ""))
+    (setf (typing-text typing) (concatenate 'string (typing-text typing) (string character))
+          (typing-at typing) now))
+  (let* ((labels (coerce labels 'vector))
+         (count (length labels))
+         (typed (typing-text typing)))
+    (flet ((search-from (start prefix)
+             (dotimes (i count)
+               (let* ((place (mod (+ start i) count))
+                      (label (svref labels place)))
+                 (when (and (stringp label)
+                            (>= (length label) (length prefix))
+                            (string-equal prefix label :end2 (length prefix)))
+                   (return place))))))
+      (cond ((zerop count) nil)
+            ((= (length typed) 1) (search-from (1+ current) typed))
+            ((search-from (max current 0) typed))
+            ((every (lambda (other) (char-equal other (char typed 0))) typed)
+             (search-from (1+ current) (subseq typed 0 1)))))))
+
 ;;; --- a list to pick from ---
 
 (defstruct (list-state (:constructor make-list-state ()))
   (top 0 :type fixnum)
   (remainder 0f0 :type single-float)
+  ;; How many rows it can go down, and how tall a row is, for a finger.
+  (most 0 :type fixnum)
+  (row-height 1f0 :type single-float)
   ;; The index the app last gave as the selected one, or :NONE before the first frame.
-  (given :none))
+  (given :none)
+  (typing (make-typing) :read-only t))
+
+(defmethod ui:drag-scrolls ((state list-state) dy)
+  (let ((top (list-state-top state))
+        (most (list-state-most state)))
+    (when (plusp most)
+      (if (or (and (plusp dy) (plusp top))
+              (and (minusp dy) (< top most)))
+          :can
+          :end))))
+
+(defmethod ui:drag-wheel-lines ((state list-state) dy)
+  (/ dy (list-state-row-height state)))
 
 (defun list-box (items selected
                  &key (id (required-id 'list-box)) tooltip labelled-by
@@ -1438,7 +1728,9 @@ key when :KEY is given) now and whether the person changed it this frame."
             (box:box-focusable box) enabled
             (box:box-pref-w box) (float width 1f0)
             (box:box-n3 box) rows
-            (box:box-flex box) (float flex 1f0))
+            (box:box-flex box) (float flex 1f0)
+            (list-state-most state) (max 0 (- count rows))
+            (list-state-row-height state) (float (theme:theme-row-height theme:*theme*) 1f0))
       (when enabled
         ;; Its bar first: a press there is not one on a row.
         (let ((most (- count rows)))
@@ -1479,13 +1771,38 @@ key when :KEY is given) now and whether the person changed it this frame."
                     (list-state-top state) (max 0 (min most top))))))
         (when (= (ui:ui-focus ui) box-key)
           (dolist (event (copy-list (ui:ui-keys ui)))
-            (let ((k (core:key-event-logical-key event)))
-              (cond ((eql k core:+key-down+)
+            (let ((k (core:key-event-logical-key event))
+                  (plain (core:plain-modifiers-p (core:key-event-modifiers event)))
+                  (page (max 1 (1- rows)))
+                  (letter (typed-letter event)))
+              (cond (letter
+                     (ui:consume-key ui event)
+                     (let ((found (find-typed (list-state-typing state) letter labels (or new -1))))
+                       (when found
+                         (pick found))))
+                    ((not plain))
+                    ((eql k core:+key-down+)
                      (ui:consume-key ui event)
                      (pick (if new (min (1- count) (1+ new)) 0)))
                     ((eql k core:+key-up+)
                      (ui:consume-key ui event)
-                     (pick (if new (max 0 (1- new)) 0))))))))
+                     (pick (if new (max 0 (1- new)) 0)))
+                    ((member k (list core:+key-home+ core:+key-end+
+                                     core:+key-page-up+ core:+key-page-down+))
+                     (ui:consume-key ui event)
+                     ;; A Mac's list scrolls and leaves what is selected; elsewhere it goes along.
+                     #+darwin
+                     (setf (list-state-top state)
+                           (cond ((eql k core:+key-home+) 0)
+                                 ((eql k core:+key-end+) count)
+                                 ((eql k core:+key-page-up+) (- (list-state-top state) page))
+                                 (t (+ (list-state-top state) page))))
+                     #-darwin
+                     (pick (max 0 (min (1- count)
+                                       (cond ((eql k core:+key-home+) 0)
+                                             ((eql k core:+key-end+) (1- count))
+                                             ((eql k core:+key-page-up+) (- (or new 0) page))
+                                             (t (+ (or new 0) page))))))))))))
       (setf (list-state-top state) (max 0 (min (list-state-top state) (max 0 (- count rows)))))
       (setf (box:box-data box) (cons labels state)
             (box:box-n2 box) (float (or new -1) 1f0)
@@ -1503,11 +1820,13 @@ key when :KEY is given) now and whether the person changed it this frame."
 
 (defstruct (canvas-state (:constructor make-canvas-state ()))
   (fragment (core:make-display-list :capacity 256))
-  (was-hot nil))
+  (was-hot nil)
+  ;; True from a press to its release.
+  (held nil))
 
 (defun canvas (width height painter
                &key (id (required-id 'canvas)) tooltip labelled-by focusable autofocus cursor
-                 (flex 0))
+                 (flex 0) multi-touch)
   "An area of WIDTH by HEIGHT. PAINTER is called every frame with the list to append to, the
 context, and the width and height, and draws from the top left of the area, which it clips
 to; if what it draws is what it drew last frame, nothing more is done for it. Laid out at another
@@ -1515,7 +1834,9 @@ size (given a share of a row by FLEX, or held smaller by its container), it is p
 it is laid out at, from the frame after the one that lays it out so, which is asked for at once. Returns the
 events for the canvas, oldest first: (:press x y button click-count), (:move x y), (:drag x y),
 (:release x y inside-p), (:key event), (:text string), (:composition kind text selection-start
-selection-length), (:wheel dx dy) and (:exit), with points in the canvas. The code that handles
+selection-length), (:wheel dx dy) and (:exit), with points in the canvas. With MULTI-TOUCH, also
+(:touch id kind x y) for each finger that began on it, the first one too, KIND one of :began,
+:moved, :ended and :cancelled; a press that the system takes away is released outside. The code that handles
 them can ask CURRENT-CONTEXT for the context, which measures text. A FOCUSABLE canvas that is
 also AUTOFOCUS has the keyboard when the window opens, if nothing has it by then. CURSOR is the shape
 the pointer has over it (one of +CURSORS+; the arrow if not given), which the app can change from
@@ -1545,7 +1866,8 @@ frame to frame, as what is under the pointer changes."
             (y (- (ui:ui-pointer-y ui) (ui:rect-y rect))))
         (when (and hot (ui:ui-pressed ui))
           (ui:consume-press ui)
-          (setf (ui:ui-active ui) key)
+          (setf (ui:ui-active ui) key
+                (canvas-state-held state) t)
           (when focusable (ui:focus-by-click ui key))
           (push (list :press x y 0 (ui:ui-click-count ui)) events))
         (when (and hot (ui:consume-secondary-press ui))
@@ -1556,8 +1878,22 @@ frame to frame, as what is under the pointer changes."
           (push (list (if (and (= (ui:ui-active ui) key) (ui:ui-down ui)) :drag :move) x y) events))
         (when (and (= (ui:ui-active ui) key) (ui:ui-released ui))
           (ui:consume-release ui)
-          (setf (ui:ui-active ui) 0)
+          (setf (ui:ui-active ui) 0
+                (canvas-state-held state) nil)
           (push (list :release x y hot) events))
+        ;; Let go of with no release: the system took the finger away.
+        (when (and (canvas-state-held state) (/= (ui:ui-active ui) key))
+          (setf (canvas-state-held state) nil
+                (ui:ui-consumed ui) t)
+          (push (list :release x y nil) events))
+        (when multi-touch
+          (loop :for (canvas id kind touch-x touch-y) :in (ui:ui-touches ui)
+                :when (= canvas key)
+                  :do (setf (ui:ui-consumed ui) t)
+                      (push (list :touch id kind (- touch-x (ui:rect-x rect))
+                                  (- touch-y (ui:rect-y rect)))
+                            events))
+          (setf (ui:ui-touches ui) (remove key (ui:ui-touches ui) :key #'first)))
         (when hot
           (multiple-value-bind (dx dy) (ui:consume-wheel ui)
             (when (or (/= dx 0f0) (/= dy 0f0))
@@ -1658,9 +1994,12 @@ so that two editors side by side do not both undo.")
 MODIFIERS held: :shortcut, the platform's key of shortcuts (Command on macOS, Control on Windows and
 Linux), and :shift, :option (Alt), :control and :command (the Windows key elsewhere). The key is taken,
 so nothing described after this sees it. A widget described before it that has the keyboard takes the
-keys it uses first (a text field takes the shortcut key with A, C, V, X and Z). The menu bar's keys
-(Command-H, -M, -Q and -W) never reach the app. In a pane of a dock, it is heard only while the pane is the active one: the one last
-pressed in, or that has the keyboard."
+keys it uses first: one held with nothing or with Shift, and in text the keys that edit it (a text
+field takes the shortcut key with A, C, V, X and Z). The menu bar's keys
+(Command-H, -M, -Q and -W) never reach the app, and neither do Tab and Shift-Tab, which move the
+keyboard; Tab with Option (Alt), Control or Command held is a key like any other. In a pane of a
+dock, it is heard only while the pane is the active one: the one last pressed in, or that has the
+keyboard."
   (let ((ui ui:*ui*)
         ;; LOGIOR, not a sum: :shortcut and :control are the same key on Windows.
         (want (reduce #'logior modifiers

@@ -53,7 +53,12 @@
   ;; Made again when a window's scale changes (SET-RENDERER-SCALE).
   (atlas nil)
   (images nil :read-only t)
-  (runs (instances:make-runs) :read-only t))
+  (runs (instances:make-runs) :read-only t)
+  ;; A copy of the frame so far, which a backdrop blur reads, and the size it has; 0 until one is
+  ;; drawn.
+  (backdrop 0 :type fixnum)
+  (backdrop-width 0 :type fixnum)
+  (backdrop-height 0 :type fixnum))
 
 (defun renderer-shader-compile-ns (renderer)
   (rect-pipeline:pipeline-shader-compile-ns (renderer-pipeline renderer)))
@@ -103,6 +108,8 @@ a screen of another scale. Drawing commands made before name glyphs that are gon
     (image-atlas:release-image-atlas (renderer-images renderer))
     (device:delete-names #'device:gl-delete-vertex-arrays (renderer-vertex-array renderer))
     (device:delete-buffer (renderer-instance-buffer renderer))
+    (unless (zerop (renderer-backdrop renderer))
+      (device:delete-texture (renderer-backdrop renderer)))
     (cffi:foreign-free (renderer-staging renderer)))
   nil)
 
@@ -166,6 +173,18 @@ a screen of another scale. Drawing commands made before name glyphs that are gon
     (device:gl-enable +gl-blend+)
     (device:gl-blend-func +gl-one+ +gl-one-minus-src-alpha+)))
 
+(defun copy-backdrop (renderer width height)
+  "Copy the WIDTH by HEIGHT frame drawn so far into the texture that a blur reads, on its unit."
+  (device:gl-active-texture (+ device:+gl-texture0+ 4))
+  (when (zerop (renderer-backdrop renderer))
+    (setf (renderer-backdrop renderer) (device:make-backdrop-texture)))
+  (let ((resize (not (and (= width (renderer-backdrop-width renderer))
+                          (= height (renderer-backdrop-height renderer))))))
+    (device:copy-to-backdrop (renderer-backdrop renderer) width height resize)
+    (setf (renderer-backdrop-width renderer) width
+          (renderer-backdrop-height renderer) height))
+  (device:gl-active-texture device:+gl-texture0+))
+
 (defun render-display-list (renderer display-list framebuffer pixel-width pixel-height width height scale
                             &key (clear-color '(0 0 0 1)))
   "Draw DISPLAY-LIST into FRAMEBUFFER (an off-screen target's, or a window's), PIXEL-WIDTH by
@@ -193,6 +212,8 @@ HEIGHT are the size of the drawing area in points and SCALE the pixels a point."
              (dotimes (run (instances:runs-count runs))
                (multiple-value-bind (x y w h) (instances:run-scissor runs run)
                  (when (and (plusp w) (plusp h))
+                   (when (instances:run-backdrop-p runs run)
+                     (copy-backdrop renderer pixel-width pixel-height))
                    (device:gl-scissor x (- pixel-height y h) w h)
                    (point-attributes (instances:run-first runs run))
                    (device:gl-draw-arrays-instanced +gl-triangle-strip+ 0 4

@@ -126,7 +126,7 @@ theme names the colors that it wants otherwise. The README lists the keys."
 
 (defun draw-chosen-tab (canvas x y w h)
   "The chosen tab of a bar with a rule, which stands through the rule and opens into the page."
-  (let ((line (extra-color :secondary (ink))))
+  (let ((line (extra-color :rule (ink))))
     (bolt:push-rect canvas x y w h (paper))
     (bolt:push-rect canvas x y w 3f0 line)
     (bolt:push-rect canvas x y 1f0 h line)

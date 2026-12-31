@@ -289,7 +289,7 @@ is when its selection shows."
       (when (and focused (text-widgets:editable-caret-shown area) (not (text-widgets:area-state-read-only area))
                  (not (core:text-state-selection-p state)) (plusp (length lines)))
         (let* ((caret (core:text-state-caret state))
-               (row (text-widgets:area-line-of lines caret))
+               (row (text-widgets:area-line-of lines caret (core:text-state-upstream state)))
                (line (svref lines row))
                (top (- (+ y pad (* row height)) offset)))
           (style:paint-caret style list
@@ -619,7 +619,59 @@ dash at least a quarter; or NIL if the gap comes to nothing, and the divider is 
     (:toast (draw-toast box context list x y))
     (:spinner (draw-spinner box list x y))
     (:splitter (draw-splitter box list x y))
-    (:list-box (draw-list-box box context list x y))))
+    (:list-box (draw-list-box box context list x y))
+    (:tab-bar (draw-tab-bar box context list x y))))
+
+(defun draw-tab-bar (box context list x y)
+  (let* ((style (current-style))
+         (font (widgets:ui-font context box))
+         (options (car (box:box-data box)))
+         (state (cdr (box:box-data box)))
+         (lefts (widgets:choice-state-lefts state))
+         (widths (widgets:choice-state-widths state))
+         (h (widgets:choice-state-option-height state))
+         (pressed (eq (look-state box) :pressed))
+         (selected (box:box-n3 box)))
+    (style:paint-bar style list x y (box:box-w box) (box:box-h box) :edge :top)
+    (multiple-value-bind (height ascent) (line-metrics context box)
+      (loop :for option :in options
+            :for i :from 0
+            :for badges = (widgets:choice-state-badges state) :then (rest badges)
+            :do (let* ((left (+ x (svref lefts i)))
+                       (width (svref widths i))
+                       (words (core:context-measure context font option))
+                       (top (+ y (/ (- h height) 2f0))))
+                  (style:paint-tab-item style list left y width h
+                                        :selected (= i selected) :pressed (and pressed (= i selected)))
+                  (core:context-push-text context list font option
+                                          (+ left (/ (- width words) 2f0)) (+ top ascent)
+                                          (style:style-tab-text style theme:*theme* (= i selected)))
+                  (when (first badges)
+                    (let* ((badge (first badges))
+                           (badge-w (max height (+ (core:context-measure context font badge) 10f0)))
+                           (badge-x (min (- (+ left width) badge-w) (+ left (/ (+ width words) 2f0))))
+                           (badge-y (+ y 2f0)))
+                      (core:push-rounded-rect list badge-x badge-y badge-w height (/ height 2f0)
+                                              (core:pack-color 214 40 50))
+                      (core:context-push-text context list font badge
+                                              (+ badge-x (/ (- badge-w (core:context-measure context font badge)) 2f0))
+                                              (+ badge-y ascent) (core:pack-color 255 255 255)))))))))
+
+(defun draw-refresh (box list x y)
+  "What says the scroll container or lazy list BOX is being pulled to refresh, or is refreshing."
+  (let* ((state (box:box-data box))
+         (style (current-style))
+         (size 24f0)
+         (cx (+ x (/ (- (box:box-w box) size) 2f0)))
+         (pulled (- (if (plusp (abs (widgets:scroll-state-stretch state)))
+                        (* (widgets:scroll-state-stretch state) (box:box-h box))
+                        (widgets:scroll-state-over state)))))
+    (cond ((widgets:scroll-state-refreshing state)
+           (style:paint-refresh style list cx (+ y 8f0) size
+                                :step (mod (floor (core:now-ns) 100000000) widgets:+spinner-steps+)))
+          ((and (widgets:scroll-state-pullable-p state) (> pulled 8f0))
+           (style:paint-refresh style list cx (+ y (max 2f0 (- (/ pulled 2f0) (/ size 2f0)))) size
+                                :progress (min 1f0 (/ pulled 56f0)))))))
 
 (defun draw-menu-bar (box list x y)
   "The bar at the right edge of a menu that shows some of its rows."
@@ -713,7 +765,7 @@ live box count."
       (ecase (box:box-kind box)
         ((:label :paragraph :button :text-field :combo-box :text-area :slider :progress :image :choice :checkbox :switch :spinner
           :list-box :dropdown :menu-button :menu-item :menu-bar-item :tooltip
-          :toast :splitter)
+          :toast :splitter :tab-bar)
          (paint-cached ui box context list x y))
         (:canvas
          (when (or (/= (box:box-w box) (box:box-n1 box)) (/= (box:box-h box) (box:box-n2 box)))
@@ -730,6 +782,24 @@ live box count."
          (paint-children ui box context list x y))
         (:scrim
          (style:paint-scrim (current-style) list x y (box:box-w box) (box:box-h box)))
+        (:text-handle
+         (style:paint-text-handle (current-style) list x y (box:box-w box) (box:box-h box)
+                                  (if (= (box:box-n1 box) 1f0) :from :to)))
+        (:sheet
+         (style:paint-sheet (current-style) list x y (box:box-w box) (box:box-h box))
+         (core:push-clip list x y (box:box-w box) (box:box-h box))
+         (paint-children ui box context list x y)
+         (core:push-unclip list))
+        (:pages
+         (core:push-clip list x y (box:box-w box) (box:box-h box))
+         (paint-children ui box context list x y)
+         (core:push-unclip list))
+        (:page
+         (style:paint-page (current-style) list x y (box:box-w box) (box:box-h box) :shade (box:box-n2 box))
+         (paint-contents ui box context list x y))
+        (:bar
+         (style:paint-bar (current-style) list x y (box:box-w box) (box:box-h box) :edge :bottom)
+         (paint-contents ui box context list x y))
         (:divider
          (let* ((border (theme:theme-field-border theme:*theme*))
                 (default (eql (or (box:box-color box) border) border))
@@ -782,6 +852,10 @@ live box count."
                        :do (paint-box ui child context list x y))
                (paint-children ui box context list x y))
            (draw-scroll-edges box list x y)
+           (let ((stretch (widgets:scroll-state-stretch (box:box-data box))))
+             (unless (zerop stretch)
+               (style:paint-overscroll (current-style) list x y (box:box-w box) h stretch)))
+           (draw-refresh box list x y)
            (core:push-unclip list)
            (paint-ring-past-edges ui box context list x y)
            (draw-scroll-bar box list x y)))

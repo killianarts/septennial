@@ -5,7 +5,7 @@
 
 (require :asdf)
 (asdf:initialize-source-registry
- (list :source-registry (list :tree (uiop:getcwd)) :ignore-inherited-configuration))
+ (list :source-registry (list :exclude ".claude") (list :tree (uiop:getcwd)) :ignore-inherited-configuration))
 
 ;;; What the project's systems need, loaded with the usual compiled files, so that only our own
 ;;; files are compiled below.
@@ -40,7 +40,9 @@
                                   *complaints*)))))
   (let ((*compile-verbose* nil) (*compile-print* nil) (*load-verbose* nil)
         (*standard-output* (make-broadcast-stream)))
-    (dolist (name '("almighty-bolt" "almighty-bolt/mcp" "almighty-bolt/tests" "almighty-bolt-examples"
+    (dolist (name '("almighty-bolt" "almighty-bolt/mcp" "almighty-bolt/release" "almighty-bolt/bundle"
+                    "almighty-bolt/tests" "almighty-bolt-examples" "almighty-bolt-bundle-sample"
+                    "almighty-bolt-bundle-assistant"
                     "almighty-bolt-7guis/launcher" "almighty-bolt-7guis/acceptance"
                     "almighty-bolt-stress/acceptance" "almighty-bolt-bench"))
       (asdf:load-system name))))

@@ -124,7 +124,10 @@ top has every theme that is loaded."
                    (toasts 0)
                    (file-note "The system's file panels: nothing chosen yet.")
                    (asking nil)
-                   (answer "Not asked yet."))
+                   (answer "Not asked yet.")
+                   (screens (list "Ways about"))
+                   (tab 0)
+                   (sheet nil))
     (lambda ()
       ;; A theme that is defined while the gallery is open is in the list too.
       (let ((themes (cons nil (bolt:theme-names))))
@@ -183,7 +186,7 @@ top has every theme that is loaded."
                             (format nil "Hello, ~a." name))
                         :greeting)
                   (bolt:text-field "Not enabled" :id :locked :width 220 :enabled nil)
-                  (call "(bolt:text-field string &key id tooltip labelled-by (width 180) invalid (enabled t) (flex 0) font plain placeholder focus (align :left))"
+                  (call "(bolt:text-field string &key id tooltip labelled-by (width 180) invalid (enabled t) (flex 0) font plain placeholder focus (align :left) secure (keyboard :default) (return-key :default) (autocorrect (not secure)))"
                         :text-field-call)
                   (bolt:label "Fruit, with suggestions" :id :fruit-search-label)
                   (multiple-value-bind (text changed)
@@ -309,7 +312,7 @@ top has every theme that is loaded."
                     (when (bolt:button "Clear" :id :clear :enabled (and dots t))
                       (setf dots '()))
                     (note (format nil "~d dot~:p." (length dots)) :dots))
-                  (call "(bolt:canvas width height painter &key id tooltip labelled-by focusable autofocus cursor (flex 0))"
+                  (call "(bolt:canvas width height painter &key id tooltip labelled-by focusable autofocus cursor (flex 0) multi-touch)"
                         :canvas-call)))
 
               (bolt:row (:id :fifth :gap 20 :fill t)
@@ -321,7 +324,7 @@ top has every theme that is loaded."
                         (bolt:checkbox (task-text task) (task-done task) :id :done)
                       (when changed (setf (task-done task) checked))))
                   (note (format nil "~d done." (count-if #'task-done tasks)) :done-count)
-                  (call "(bolt:lazy-list (var items &key id key (row-height 24) height width min-width min-height max-width max-height (flex 0) follow) &body body)"
+                  (call "(bolt:lazy-list (var items &key id key (row-height 24) height width min-width min-height max-width max-height (flex 0) follow refreshing on-refresh) &body body)"
                         :lazy-list-call))
                 (section ("Scroll container" :scrolling)
                   (bolt:paragraph "Anything at all in a window that the wheel moves. This one is inside the page, which scrolls too."
@@ -330,7 +333,7 @@ top has every theme that is loaded."
                     (bolt:column (:gap 6)
                       (dotimes (i 20)
                         (bolt:label (format nil "Line ~d of twenty" (1+ i)) :id i))))
-                  (call "(bolt:scroll (&key id height width min-width min-height max-width max-height (gap 0) (cross-align :start) (flex 0) follow) &body body)" :scroll-call)))
+                  (call "(bolt:scroll (&key id height width min-width min-height max-width max-height (gap 0) (cross-align :start) (flex 0) follow refreshing on-refresh) &body body)" :scroll-call)))
 
               (bolt:row (:id :sixth :gap 20 :fill t)
                 (section ("Containers" :containers)
@@ -397,8 +400,35 @@ top has every theme that is loaded."
                   (call "(bolt:dialog (&key id open title font width height min-width min-height max-width max-height) &body body)" :dialog-call)
                   (call "(bolt:scrim &key id tooltip)" :scrim-call)
                   (call "(bolt:toast words &key (seconds 3))" :toast-call)
+                  (bolt:row (:id :system-buttons :gap 8)
+                    (let ((path (bolt:open-photo-dialog
+                                 :id :open-photo
+                                 :show (bolt:button "Photo..." :id :open-photo-button))))
+                      (when path (setf file-note (format nil "Chose ~a" path))))
+                    (bolt:share-dialog :id :share :text "almighty-bolt"
+                                       :show (bolt:button "Share..." :id :share-button))
+                    (let ((pressed (bolt:alert-dialog
+                                    :id :alert :title "Delete the draft?"
+                                    :buttons '("Keep" "Delete") :destructive "Delete"
+                                    :show (bolt:button "Alert..." :id :alert-button))))
+                      (when pressed (setf file-note (format nil "Pressed ~a" pressed)))))
+                  (bolt:row (:id :phone-buttons :gap 8)
+                    (let ((date (bolt:date-dialog :id :date
+                                                  :show (bolt:button "Date..." :id :date-button))))
+                      (when date
+                        (setf file-note (format nil "Picked ~{~d~^-~}" date))))
+                    (let ((address (bolt:web-sign-in-dialog
+                                    :id :sign-in :url "https://example.com/" :scheme "boltsample"
+                                    :show (bolt:button "Sign in..." :id :sign-in-button))))
+                      (when address (setf file-note (format nil "Came back to ~a" address)))))
                   (call "(bolt:open-file-dialog &key id show types)" :open-file-dialog-call)
-                  (call "(bolt:save-file-dialog &key id show types name)" :save-file-dialog-call)))
+                  (call "(bolt:save-file-dialog &key id show types name)" :save-file-dialog-call)
+                  (call "(bolt:open-photo-dialog &key id show)" :open-photo-dialog-call)
+                  (call "(bolt:share-dialog &key id show text url)" :share-dialog-call)
+                  (call "(bolt:alert-dialog &key id show title message buttons destructive)"
+                        :alert-dialog-call)
+                  (call "(bolt:date-dialog &key id show date)" :date-dialog-call)
+                  (call "(bolt:web-sign-in-dialog &key id show url scheme)" :web-sign-in-dialog-call)))
 
               (bolt:row (:id :seventh :gap 20 :fill t)
                 (section ("Grid" :grids)
@@ -456,7 +486,32 @@ top has every theme that is loaded."
                     (unless (eql line code-line) (setf code-line line)))
                   (note (format nil "The caret is on line ~d." code-line) :code-line)
                   (call "(bolt:code-view string &key id tooltip labelled-by (width 480) (rows 12) (enabled t) (flex 0) font marks plain read-only placeholder focus)"
-                        :code-view-call))))))
+                        :code-view-call)))
+
+              (bolt:row (:id :ninth :gap 20 :fill t)
+                (section ("On a phone" :phone)
+                  (bolt:paragraph "Screens that slide over one another, a bar of tabs and a sheet from the bottom. They work with a mouse too."
+                                  :id :phone-about :size 13 :color :dim-text)
+                  (bolt:sized (:id :stack-frame :height 180)
+                    (bolt:nav-stack (screen screens :id :screens :title screen :back (pop screens))
+                      (bolt:padding (:all 12)
+                        (if (rest screens)
+                            (bolt:label "The button over this goes back." :id :screen-words)
+                            (when (bolt:button "Next screen" :id :next-screen)
+                              (push "Another screen" screens))))))
+                  (multiple-value-bind (new changed)
+                      (bolt:tab-bar '("Home" "Search" "You") tab :id :phone-tabs :badges '(nil nil 2))
+                    (when changed (setf tab new)))
+                  (when (bolt:button "Show a sheet" :id :show-sheet)
+                    (setf sheet t))
+                  (when (bolt:bottom-sheet (:id :gallery-sheet :open sheet)
+                          (bolt:label "Drag this sheet up, or down to close it." :id :sheet-words))
+                    (setf sheet nil))
+                  (call "(bolt:nav-stack (screen path &key id title back back-label (flex 1)) &body body)"
+                        :nav-stack-call)
+                  (call "(bolt:tab-bar titles selected &key id badges)" :tab-bar-call)
+                  (call "(bolt:bottom-sheet (&key id open detents) &body body)"
+                        :bottom-sheet-call))))))
         (when (bolt:dialog (:id :question :open asking :title "Keep the changes?")
                 (bolt:label "A dialog keeps the keyboard; Tab goes round its buttons." :id :question-text)
                 (bolt:row (:gap 8)

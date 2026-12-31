@@ -95,6 +95,9 @@
            #:+vk-right+
            #:+vk-down+
            #:+vk-delete+
+           #:+vk-insert+
+           #:+vk-apps+
+           #:+vk-f10+
            #:+wm-setcursor+
            #:+wm-getobject+
            #:+wm-command+
@@ -216,6 +219,9 @@
 (defconstant +vk-right+ #x27)
 (defconstant +vk-down+ #x28)
 (defconstant +vk-delete+ #x2E)
+(defconstant +vk-insert+ #x2D)
+(defconstant +vk-apps+ #x5D)
+(defconstant +vk-f10+ #x79)
 
 (defconstant +wm-setcursor+ #x0020)
 (defconstant +wm-getobject+ #x003D)
@@ -283,6 +289,12 @@ pointer)."
                                       :pointer (cffi:make-pointer 32512) ; IDC_ARROW
                                       :pointer))
 
+(defun app-icon ()
+  "The icon the program's own file holds as resource 1, where a bundled app has its icon, or a null
+pointer, which leaves Windows to show its plain one."
+  (cffi:foreign-funcall "LoadIconW" :pointer (module-handle) :pointer (cffi:make-pointer 1)
+                                    :pointer))
+
 (defun register-class (name wndproc &key (cursor (arrow-cursor)))
   "Register a window class called NAME whose window procedure is the callback pointer WNDPROC.
 Registering a name that is registered already (on a reload) is not an error."
@@ -295,7 +307,7 @@ Registering a name that is registered already (on a reload) is not an error."
             (cffi:foreign-slot-value class '(:struct wndclassexw) 'class-extra) 0
             (cffi:foreign-slot-value class '(:struct wndclassexw) 'window-extra) 0
             (cffi:foreign-slot-value class '(:struct wndclassexw) 'instance) (module-handle)
-            (cffi:foreign-slot-value class '(:struct wndclassexw) 'icon) (cffi:null-pointer)
+            (cffi:foreign-slot-value class '(:struct wndclassexw) 'icon) (app-icon)
             (cffi:foreign-slot-value class '(:struct wndclassexw) 'cursor) cursor
             (cffi:foreign-slot-value class '(:struct wndclassexw) 'background) (cffi:null-pointer)
             (cffi:foreign-slot-value class '(:struct wndclassexw) 'menu-name) (cffi:null-pointer)

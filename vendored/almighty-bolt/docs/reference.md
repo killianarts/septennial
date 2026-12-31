@@ -18,31 +18,51 @@ have an id; containers keep an optional `:id`. In a loop over data the id is the
 item's own (`:id (task-id task)`), so that state follows the item when the list
 is re-sorted.
 
-A text field takes the keys a Mac text field does: the arrows (with Shift to
-select and Option to move by a word), Home, End, Backspace, forward delete,
-Command-A to select everything, Command-Z and Command-Shift-Z to undo and redo
-(a run of typing, or of deleting, is one edit), and Command-C, Command-X and
-Command-V to copy, cut and paste through the system's clipboard. A line break
-that is pasted into it becomes a space. The pointer selects as in a Mac text
+Text takes the keys the platform's own text fields do. On a Mac: the arrows (with
+Shift to select, Option to move by a word, Command to go to an end), Backspace and
+forward delete (with Option, a word), Command-Backspace back to the start of the
+line, Up and Down (in a one-line field, to the start and the end; with Option, by a
+paragraph), Command-A, Command-Z and Command-Shift-Z (a run of typing, or of
+deleting, is one edit), Command-C, Command-X and Command-V, and Cocoa's Control
+keys: A and E (the ends of the paragraph), B, F, N and P (move), D and H (delete),
+K and Y (delete to the end of the paragraph, and put it back), T (swap two
+characters) and O (open a line). Home, End, Page Up and Page Down scroll and leave
+the caret where it is; with Shift, or Option for a page, they move it. Your own
+`DefaultKeyBinding.dict` is not read.
+
+On Windows and Linux Control does what Command does above, Control with an arrow,
+Backspace or Delete moves or deletes by a word (on Windows to the start of the next
+word), Control-Up and Control-Down move by a paragraph, Control-Y redoes too,
+Control-Insert, Shift-Insert and Shift-Delete copy, paste and cut, Home and End go
+to the ends of the line, and Page Up and Page Down move the caret by a page (see
+[On Windows](#on-windows)).
+
+A field takes Up and Down only when they move the caret, so one with nowhere to go
+is the app's; a combo box with suggestions takes neither from them. A line break
+that is pasted into a field becomes a space. The pointer selects as in a Mac text
 field: a press puts the caret, a drag selects, a double-click selects a word and
 a triple-click all of the field, and a drag after a double- or triple-click goes
 on by whole words or lines. A host made without a window (in a test or a replay)
-keeps what is copied to itself, and never touches the clipboard. On Windows,
-Control does what Command does here and Control with an arrow moves by a word,
-Control-Y redoes too, and Home and End go to the ends of the line in a text area
-(see [On Windows](#on-windows)).
+keeps what is copied to itself, and never touches the clipboard.
 
 While a text field, a combo box or a text area has the keyboard, what is typed
 goes through the system's input method, as in a Mac text field. Text comes as it
 is made (a letter, an accent made with a dead key, a character chosen in the
 Character Viewer), and what Japanese, Chinese or Korean composes is shown at the
-caret, underlined, until it is committed. Only committed text is the app's: the
-value the field returns, and what VoiceOver and the machine interface read.
+caret, underlined, until it is committed. As in the system's own fields, it is
+also committed, where it was typed, when the keyboard goes elsewhere or a press
+moves the caret; a field that is disabled or made read-only drops it. Only
+committed text is the app's: the value the field returns, and what VoiceOver and
+the machine interface read.
 Committed text is undone as one edit. The caret blinks, and shows for as long
 as it moves or the text changes; between the two halves of a blink the window is idle. A replay script records them as its
-`:text` and `:composition` events. On Windows the input method's candidates open
-under the caret, and it is the window's only while something takes text, so an
-input method that is on never takes a key meant for a button or a shortcut.
+`:text` and `:composition` events. While something is composed, the input
+method's candidates open where the platform's own fields have them: on a Mac and
+on Windows under the start of what is composed, or of the clause being
+converted, so they stay put as more is typed, and on Linux at the caret, as in
+GTK's. On Windows the input method is the window's only while something takes
+text, so an input method that is on never takes a key meant for a button or a
+shortcut.
 
 Every widget that draws text takes `:font`: `label`, `paragraph`, `button`,
 `text-field`, `text-area`, `code-view`, `combo-box`, `checkbox`, `switch`,
@@ -125,7 +145,8 @@ select by domain keys instead of raw indices: `:label` maps each option to its
 display string and `:key` extracts the key compared with `:test` (`equal` by
 default).
 
-`slider` takes `:step`: when positive, dragging and arrow keys snap to multiples
+`slider` moves by the arrows, by Page Up and Page Down (a fifth of its range) and
+by Home and End. It takes `:step`: when positive, dragging and the keys snap to multiples
 of `:step` from `minimum`, and when `minimum`, `maximum`, and `step` are integers
 the returned value is an integer.
 
@@ -179,7 +200,7 @@ press on a row selects its item; a press on the mark, or two on the row, opens
 or closes it too. The tree takes the keyboard as one thing, so Tab goes past its
 rows: Up and Down move the selection, Home and End go to the first and the last
 row, Right opens what is selected or goes into it, and Left closes it or goes
-out to its parent. Everything is open until it is closed, and what is closed is
+out to its parent; typing the start of a row's words selects it. Everything is open until it is closed, and what is closed is
 kept by the tree's id. It is an `:outline` of `:row`s in the semantic tree, each
 with its `:level` (from 0), whether it is `:selected` and, for one with
 children, whether it is `:expanded`; to VoiceOver it is an outline of rows. In a
@@ -223,7 +244,8 @@ not undone by a pointer that is still. The machine interface's `set-value` on a
 dropdown reaches any of its options, typing the start of it and going down or up
 to it as a person would.
 
-A `menu-button` is a button that opens a menu of commands, of which none is
+In an open menu Home and End go to its first and last row, and Escape closes it
+(on a Mac, Command-period too). A `menu-button` is a button that opens a menu of commands, of which none is
 marked; it returns the one chosen, on the frame it is chosen. Its menu works as
 a dropdown's does.
 
@@ -231,7 +253,9 @@ A `context-menu` (`:id :items`) is a container: what is in it is laid out as a
 column, and a press of the secondary button anywhere on it (or of the primary
 button with Control down, as a Mac takes it) opens a menu of `:items` where the
 pointer is. It returns the item chosen, on the frame it is chosen. A context
-menu inside another's area takes the press first. What can be pressed in its
+menu inside another's area takes the press first. On Windows and Linux the menu
+key or Shift-F10 opens it under what has the keyboard in its area. While it is
+open the keys are its own. What can be pressed in its
 area says `:menu t` in the semantic tree, and VoiceOver offers to show the
 menu there (VO-Shift-M), which it then reads. `:flex` is its share of the room
 of the row or column it is in, its contents stretched across it.
@@ -246,13 +270,14 @@ A `popover` (`:id :open :anchor :placement`) floats, while the app says it is
 `:open`, below (or, with `:placement :right`, beside) the widget whose id is
 `:anchor`, which must be described before it in the same container. What its
 body describes is inside it, one under another, and works as anywhere else. A
-press outside it, or Escape, dismisses it: it returns true on that frame, and
+press outside it, or Escape (on a Mac, Command-period too), dismisses it: it returns true on that frame, and
 the press goes nowhere else. Several can be open at once.
 
 A `dialog` (`:id :open :title`) is modal: while `:open`, it is in the middle of
 the window over a scrim, with `:title` over what its body describes. The pointer
 reaches nothing under it, and the keyboard stays in it: it goes to the first
-thing in it that can have it, and Tab goes round inside it. Escape dismisses it
+thing in it that can have it, and Tab goes round inside it. Escape (on a Mac,
+Command-period too) dismisses it
 (it returns true on that frame); its buttons say what they do as buttons do.
 
 ```lisp
@@ -270,8 +295,23 @@ are `:shift`, `:option` (`:alt`), `:control` and `:command` (`:super`, the
 Command key, which is the Windows key on Windows).
 The modifiers must be the ones held, no more; the key is a character or a
 `+key-...+` code. A widget described before it that has the keyboard takes the
-keys it uses first (a text field, the shortcut key with A, C, V, X and Z), and
-the menu bar's (Command-H, -M, -Q and -W; Windows has none of these) never reach the app. In a pane of a `dock`, a shortcut is heard only
+keys it uses first. The menu bar's (Command-H, -M, -Q and -W; Windows has none of
+these) never reach the app.
+
+A widget takes a key only as it is, or with Shift. With Command, Control or
+Option (Alt) held it is the app's: `(bolt:shortcut #\Return :shortcut)` is heard
+with the keyboard on a button, which it does not press, or in a field, which it
+does not submit. In text, the keys that edit (listed
+under `text-field` above) are taken with just their own modifiers. Two more are the
+platforms' own: Alt-Down opens a dropdown or
+a combo box on Windows and Linux, and Option-Return puts a line in a text area on
+a Mac. A `canvas` with the keyboard is given every key.
+
+Tab and Shift-Tab move the keyboard and are not heard; Tab with Option (Alt), Control
+or Command held moves nothing and is a key like any other, so `(bolt:shortcut #\Tab
+:control)` hears it (where the system passes it on: Command-Tab on a Mac and Alt-Tab
+on Windows and Linux are the window switcher's). Tab to a text field or a combo
+box selects what is in it. In a pane of a `dock`, a shortcut is heard only
 while the pane is the active one, so two editors side by side do not both undo.
 
 The window has the menu bar of a Mac app: the application's menu (Hide, Hide
@@ -317,12 +357,40 @@ the REPL and an agent give it.
   (when path (setf document (load-document path))))
 ```
 
+The system's other panels are asked for the same way. On a phone:
+
+| Call | Shows | Returns, once |
+|---|---|---|
+| `(open-photo-dialog :id :show)` | the photo library | the path of a copy of the picture |
+| `(share-dialog :id :show :text :url)` | the share sheet | true, when the sheet is shown |
+| `(alert-dialog :id :show :title :message :buttons :destructive)` | an alert | the button pressed |
+| `(date-dialog :id :show :date)` | a date picker, on `(year month day)` or today | the date, `(year month day)` |
+| `(web-sign-in-dialog :id :show :url :scheme)` | a web page for signing in | the address of `:scheme` the page sent the person to |
+
+Closed without an answer, each returns NIL and can be asked for again. On a desktop
+`open-photo-dialog` is the Open panel for image files, and the others show nothing and return NIL: for
+a question of your own on every platform, use `dialog`.
+
+```lisp
+(when (equal (bolt:alert-dialog :id :sure :title "Delete the draft?"
+                                :buttons '("Keep" "Delete") :destructive "Delete"
+                                :show (bolt:button "Delete..." :id :delete))
+             "Delete")
+  (delete-draft))
+```
+
+A web page signed in to with `web-sign-in-dialog` comes back to the app by an address with the app's
+own scheme. On Android the app declares the scheme in its manifest (below); any other app can send
+such an address there, so check what comes back, with a `state` of your own and PKCE for a code, as
+OAuth for apps asks.
+
 A `text-area` is a text field of several lines: `:rows` lines tall (6 if not
 given) and `:width` wide (320), with the lines that are too long going on in the
 next. It returns the text and whether it changed; its lines end in a line feed.
 Return puts one in. Up and Down move a line, keeping to where across the first
-of them started; Command-Up and Command-Down go to the start and the end of the
-text, and Command-Left and Command-Right to the start and the end of the line.
+of them started; on a Mac, Command-Up and Command-Down go to the start and the end
+of the text, and Command-Left and Command-Right to the start and the end of the
+line.
 The other keys, the pointer, and copy, cut and paste, are a text field's (a
 triple-click selects the paragraph, up to and with its line feed); a pasted line
 break stays one (a return, or a return and a line feed, becomes a line feed). It
@@ -404,6 +472,9 @@ in the semantic tree.
 A `list-box` scrolls to show the selected row on its first frame, and whenever
 the app gives a selected row other than the one it gave last; while the
 selection stays the same, the list stays where the wheel or its bar put it.
+With the keyboard, the arrows move the selection and typing the start of a row's
+words selects it. Home, End, Page Up and Page Down scroll a list on a Mac and keep
+what is selected; on Windows and Linux they select.
 
 Containers take their options in a list and their children after it:
 `(bolt:column (:gap 10 :cross-align :center) ...)`. They are `column` and `row`
@@ -890,6 +961,7 @@ hooks: `paint-background`, `paint-focus`, `paint-caret`,
 `paint-splitter`, `paint-panel-chrome`, `paint-pressable-chrome`,
 `paint-popover-chrome`, `paint-dialog-chrome`, `paint-scrim`,
 `paint-divider`, `paint-tree-focus`, `paint-tree-row`, `style-metric`,
+`paint-overscroll`,
 `style-text-shift`, `style-scrollbar-inset`, and `style-scrollbar-track`. A bar is dragged where
 it is drawn: `style-scrollbar-track` returns where the track begins, how long
 it is and the least height of the thumb, `(scrollbar-thumb style h
@@ -951,7 +1023,10 @@ is drawn in order, the first under the rest, as a design tool stacks them:
 reaches past the panel's edges, but a scroll container, a pane or anything else
 that cuts what is in it at its edges cuts it there too. A translucent panel
 shows its shadow through it. In a canvas, `(push-shadow list x y width height
-radius blur color)` draws one, before what casts it, and `(context-push-image
+radius blur color)` draws one, before what casts it; `(push-backdrop-blur list x y width height
+radius blur &optional tint)` draws what is under a rounded rectangle blurred, with `tint` laid over
+it as far as its alpha says, the frosted glass of a translucent bar or sheet (each one makes the
+renderer copy the frame so far, so draw a few a frame, not one a row); and `(context-push-image
 context list image x y width height &key tint (opacity 1))` draws an image to
 fill the rectangle, tinted as the widget's `:tint` is. `(push-rounded-gradient
 list x y width height radius top-color bottom-color)` fills a rounded rectangle
@@ -987,6 +1062,238 @@ pressed). The 7GUIs Cells and Circles and the stress apps' editor are canvases.
 The pointer is a text cursor over a text field, a text area, a combo box and
 selectable text, and while a selection is dragged from one; it is an arrow
 everywhere else, unless a canvas says otherwise.
+
+## Phones and touch
+
+This is what the library does with what a phone sends it, and what an app can write for it; a
+desktop sends none of it, and there these functions say nothing is in the way. The shells that run an
+app on a phone are under **The native side**, below.
+
+**Fingers.** The first finger down is the pointer, so buttons, sliders and lists work as they are.
+In a scroll container or a lazy list a press waits until the finger taps or rests, and a finger that
+goes up or down scrolls instead and presses nothing; one that goes sideways moves the slider it is
+on. A finger reaches a small control from a little outside it, nothing stays hovered when it lifts,
+and a touch the system takes away clicks nothing. A list scrolls on after a flick and past its ends
+as the system does: rubber bands on iOS, a stretch on Android. A canvas given `:multi-touch t` is
+also told of every finger that began on it, as `(:touch id kind x y)` events, `kind` being `:began`,
+`:moved`, `:ended` or `:cancelled`.
+
+**The edges of the screen.** `(bolt:safe-area () child)` keeps `child` clear of the status bar, the
+home indicator and the software keyboard (`:edges` says which sides, `:keyboard nil` leaves the
+keyboard out), and a focused field in a scroll container is brought above the keyboard.
+`(bolt:safe-area-insets)` (top, right, bottom, left) and `(bolt:keyboard-inset)` give the numbers,
+in points.
+
+**The person's settings.** The themes' fonts grow with the text size the person has set;
+`(bolt:font-scale)` is that factor, for a canvas's own fonts. `(bolt:reduced-motion-p)` and
+`(bolt:high-contrast-p)` say what else they asked for, and `bolt:appearance` follows the system's.
+
+**Back.** `(bolt:back-pressed)` is true in the frame the system's back gesture or button goes
+through. A dialog or a menu that is open takes it first, as it takes Escape.
+`(bolt:back-gesture)` gives the gesture as it goes (phase, progress and edge).
+A frame that calls either takes the gesture, so ask only where there is somewhere to go back to:
+
+```lisp
+(when (and (cdr screens) (bolt:back-pressed))
+  (pop screens))
+```
+
+Where a frame does not ask and nothing floats, the shell leaves back to the system (in C,
+`bolt_host_takes_back`).
+
+**Selecting text.** A tap puts the caret. Two taps or a long press on a `text-field`, `text-area` or
+`code-view` select a word (a long press where there is none puts the caret there), and bring up a
+knob under each end of the selection, to drag it by, and a bar with Cut, Copy, Paste and Select All.
+They go when the person types or presses elsewhere. A password offers no Cut or Copy, and a
+read-only area no Cut or Paste. On a selectable `label` or `paragraph` a long press brings up Copy
+and Select All, with no knobs. A style draws the knobs with `paint-text-handle`. An iPhone asks the
+person before an app reads the clipboard, so it asks when they press Paste.
+
+**The software keyboard.** A text field says which keyboard it wants with `:keyboard` and what the
+return key says with `:return-key`; `:autocorrect nil` turns correction off, and `:secure t` makes a
+password field, which shows dots, is not read aloud and cannot be copied.
+
+**Haptics.** `(bolt:haptic :success)` plays one, on a device that has them: `:selection`, `:light`,
+`:medium`, `:heavy`, `:success`, `:warning` or `:error`.
+
+**The native side.** [`native/include/bolt_mobile.h`](../native/include/bolt_mobile.h) says what a
+phone app's native code calls and what it provides; the header is its documentation. The system
+`almighty-bolt/mobile` is the Lisp behind it (with `almighty-bolt/mobile-c`, what ECL adds to call C), and an app is opened by the name it was given with
+`(almighty-bolt/mobile/c-api:register-app "counter" 'make-counter)`. `native/build.lisp` makes the
+static library, with ECL, and `make test-mobile ECL=/path/to/ecl` checks it from C.
+
+**iOS.** [`native/ios/BoltKit/`](../native/ios/BoltKit/) is the shell for iOS 15 and later:
+
+```objc
+#import "BoltView.h"
+#include "bolt_mobile.h"
+
+/* Once, on the main thread, before any view. */
+bolt_runtime_init(argc, argv);
+/* One Bolt view at a time. */
+window.rootViewController = [[BoltViewController alloc] initWithAppName:@"counter"];
+```
+
+It needs ECL built for this Mac, the Simulator and, for a device, iOS: `native/build-ecl.sh DIR host`,
+then `ios-sim` and `ios`. `native/ios/build.sh simulator`, `device` or `xcframework` cross-compiles the
+system `BOLT_SYSTEM` names (the sample's, `almighty-bolt/mobile-sample`, if none) and builds
+`build/ios/`; it reads `ECL`, `ECL_IOS_SIM` and `ECL_IOS` for where each ECL is. An app links
+`libBoltKit.a` with Foundation, UIKit, Metal, QuartzCore, CoreText, CoreGraphics,
+UniformTypeIdentifiers, PhotosUI and AuthenticationServices; [`native/ios/Sample/`](../native/ios/Sample/) is one, with its Xcode project.
+`make test-ios` builds it and runs its UI tests in the Simulator (`BOLT_SIMULATOR` names which, as
+`xcodebuild -destination` does); typing needs the Simulator's software keyboard, which it hides while
+a hardware keyboard is connected.
+
+A font is asked for by name, as on macOS, and `"System"` and `"System Mono"` are the system's own.
+`load-image` and `load-font-file` read files as on a desktop, and a photo is turned the way it says it
+was held. The files the app carries, which `bolt:resource` names, are those in the app bundle:
+`BOLT_RESOURCES=path/to/assets native/ios/build.sh` copies that directory into the sample's app.
+A file to be saved has no panel on iOS: it is put in the app's documents, under the name offered.
+
+**Android.** [`native/android/boltkit/`](../native/android/boltkit/) is the shell for Android 12 (API
+31) and later, on arm64, a Gradle library module. An activity that is one app is:
+
+```kotlin
+class CounterActivity : BoltActivity() {
+    override fun appName() = "counter"
+}
+```
+
+`BoltView(activity, "counter")` is the view, for an activity of your own. Declare the activity with
+`android:configChanges="uiMode|fontScale|orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation|locale|layoutDirection|colorMode"`,
+or a turned phone starts the app anew; with `android:windowSoftInputMode="adjustNothing"`, since the
+app makes room for the keyboard itself; and the application with
+`android:enableOnBackInvokedCallback="true"`, for predictive back. An app that signs in on the web
+declares where it comes back to, with its own scheme:
+
+```xml
+<activity android:name="com.almightylisp.bolt.BoltRedirectActivity" android:exported="true"
+          android:theme="@android:style/Theme.NoDisplay">
+  <intent-filter>
+    <action android:name="android.intent.action.VIEW" />
+    <category android:name="android.intent.category.DEFAULT" />
+    <category android:name="android.intent.category.BROWSABLE" />
+    <data android:scheme="myapp" />
+  </intent-filter>
+</activity>
+```
+
+An activity of your own, not a `BoltActivity`, passes `onActivityResult` to the view's, for the
+pickers, and tells it when it is paused and resumed (`boltView.paused()`, `boltView.resumed()`).
+
+It needs ECL built for this Mac and for Android (`native/build-ecl.sh DIR host`, then `android`), the
+Android SDK and NDK, Gradle, and the sources of HarfBuzz and FreeType. `native/android/build.sh`
+cross-compiles the system `BOLT_SYSTEM` names (the sample's, `almighty-bolt/mobile-sample`, if none)
+into `libboltkit.so` and builds the sample's APK; it reads `ECL`, `ECL_ANDROID`, `ANDROID_HOME`,
+`ANDROID_NDK_HOME`, `HARFBUZZ_SRC`, `FREETYPE_SRC` and `GRADLE` for where each is.
+`native/android/build.sh test` runs the sample's tests on the device or emulator `adb` has. On an
+emulator, start it with `-gpu host`: in software a frame takes tens of milliseconds.
+
+`load-image` and `load-font-file` read files as on a desktop. A font file's family is asked for by
+name before the system's fonts, and what it lacks is drawn by them. The files the app carries, which
+`bolt:resource` names, go in the package under `assets/bolt-resources/`, and BoltKit unpacks them into
+the app's files when it starts, once for each install. `BOLT_RESOURCES=path/to/assets` names the
+directory that `build.sh` puts in the sample.
+
+A shell of your own provides `image_read` and `font_register` and calls
+`bolt_set_resource_directory`; without them `load-image` and `load-font-file` signal errors.
+
+**Changing the app while it runs.** A build you are working on can take new code, on either system,
+without being built or launched again. Turn it on in the app: `boltView.reloadDirectory` on iOS,
+`boltView.reloadFrom(directory)` on Android. The samples do when asked, in a build for the Simulator on
+iOS and in a debuggable build on Android:
+
+```bash
+xcrun simctl launch booted com.almightylisp.bolt.sample -BoltApp counter -BoltReload YES
+```
+
+```bash
+adb shell am start -n com.almightylisp.bolt.sample/.SampleActivity --es BoltApp counter --ez BoltReload true
+```
+
+Then `native/push.sh` sends source files to the running sample, which loads them and makes the app
+again, with what its `session-let` keeps still there:
+
+```bash
+native/push.sh ios examples/counter.lisp
+```
+
+A file is loaded as ECL loads source, so what it defines is interpreted, not compiled, until the app
+is built again. A file that does not load is reported in the device's log and the app goes on as it
+was. There is no connection to the app and no REPL: the app looks in a folder of its own twice a
+second. Whoever can write there can run any code in the app, so turn this on only in your own builds.
+
+A font is asked for by name: `"System"` is the system's sans, a name with "Mono" in it its
+monospace, and `"Times"` and `"Georgia"` its serif. A file to be saved has no panel: it is put in the
+app's files directory, under the name offered. Image files are not read, and color emoji are drawn
+in one color.
+
+## Screens, tabs and sheets
+
+A phone's ways of getting about, which work with a mouse too.
+
+**Screens over one another.** `nav-stack` shows the first screen of a path, a list with the screen on
+top first. Its body is run to describe a screen, and must describe any screen it is given: while one
+slides over another, both are.
+
+```lisp
+(bolt:session-let ((path (list :places)))
+  (lambda ()
+    (bolt:column (:gap 0 :fill t)
+      (bolt:nav-stack (screen path :id :stack
+                                   :title (if (eq screen :places) "Places" screen)
+                                   :back (pop path))
+        (if (eq screen :places)
+            (when (bolt:button "Harbor") (push "Harbor" path))
+            (bolt:label screen))))))
+```
+
+A longer path slides the new screen in from the right, and a shorter one slides the top one away.
+`:back` is what goes back one screen, run for the bar's `‹ Back` (`:back-label` says something else),
+a swipe from the left edge of an iPhone, and Android's back. Without it there is no way back but the
+app's own. The bar shows while there is a `:title` or somewhere to go back to, and keeps clear of the
+status bar. Each screen keeps its scroll position and other state while it is on the path.
+
+**Tabs.** `(bolt:tab-bar '("Places" "More") selected :id :tabs :badges '(nil 3))` returns the tab
+chosen and whether it changed this frame; the app draws that tab's screen. Put it last in a column
+that fills the window, and it reaches under the home indicator.
+
+**Sheets.** A `bottom-sheet` shows while `:open` is true, and returns true on the frame the person
+dismisses it:
+
+```lisp
+(when (bolt:bottom-sheet (:id :sheet :open open :detents '(:half :full))
+        (bolt:label "Choose one"))
+  (setf open nil))
+```
+
+It rests at its `:detents` (`:half`, `:full` or a height in points, the first the one it opens at;
+`'(:half :full)` if not given).
+A finger drags it between them; dragged up it grows before a list in it scrolls, and a list dragged
+down from its top takes the sheet with it. A mouse drags it by its top. Dragging it below the
+shortest, a press beside it, Escape or the system's back dismisses it.
+
+**Pull to refresh.** `scroll` and `lazy-list` take `:on-refresh`, a function called when a finger
+pulls the list down past its top and lets go, and `:refreshing`, true while the app is at it: a
+spinner shows, and the list is not asked again until it is false.
+
+**Long press.** A finger held still for half a second on a `context-menu` opens its menu, and
+lifting it clicks nothing.
+
+**What a style says.** `paint-page`, `paint-bar`, `paint-tab-item`, `style-tab-text`, `paint-sheet`
+and `paint-refresh` draw these; `style-metric` has `:tab-bar-height` (49 points over the home
+indicator) and `:transition-ms` (300, and none when the person has asked for reduced motion); and
+`style-overlay-presentation` returns `:sheet` to bring the menus of `dropdown`, `menu-button` and
+`context-menu` up from the bottom in rows 48 points tall, where the default is `:popup`.
+
+## Numbers that move
+
+`(bolt:spring id target)` is where the number called `id` has got to on its way to `target`, moved
+as a spring moves it (`:response` is about how many seconds it takes, and `:damping` 1 comes to rest
+without passing the target). `(bolt:tween id target :duration 0.2)` gets there in that many seconds,
+along `:easing` (`:linear`, `:ease-in`, `:ease-out` or `:ease-in-out`). Both ask for frames until
+they arrive, carry on from where they are when the target changes, start at `:from` if given, and
+jump for a person who asked for less motion.
 
 ## The screen as a tree
 
