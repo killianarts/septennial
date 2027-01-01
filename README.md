@@ -124,15 +124,6 @@ install Git for Windows:
 winget install --id Git.Git -e
 ```
 
-Then tell git to leave line endings alone. Its Windows default turns
-`LF` into `CRLF`, and one of the tests fails on `CRLF` source files.
-
-```powershell
-git config --global core.autocrlf input
-```
-
-This setting applies to every repository on the machine. Run it before
-you clone. If you already cloned, delete the clones and clone again.
 Open a new PowerShell window so that `sbcl` and `git` are on your `PATH`.
 
 **2–3.** Same as above: run the same `git clone`, `cd` and `sbcl`

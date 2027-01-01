@@ -1,0 +1,193 @@
+# Builds Septennial for macOS and Windows from a version tag, and attaches what it made to the
+# GitHub release of that tag. Written by almighty-bolt's bundler (bundle ci), with the jobs for
+# iOS, Linux and Android taken out.
+#
+# Each signing secret is optional. Without it that system's build is made and not signed for
+# others. They are listed with the job that reads them. vendored/almighty-bolt/docs/bundling.md says more.
+name: Bundle
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # The almighty-bolt that bundles the app: the commit copied into vendored/. Change the two
+  # together.
+  ALMIGHTY_BOLT_REF: cb39017e25d43b2f5387daebb6b816b68f8273be
+  MANIFEST: "app/bundle.sexp"
+  BOLT_BUNDLE_OUT: ${{ github.workspace }}/out
+  SBCL_VERSION: "2.6.3"
+  ECL_VERSION: "26.5.5"
+  VEND_VERSION: "v0.4.1"
+
+jobs:
+  # What almighty-bolt depends on, fetched once with vend. If your app has dependencies of its own,
+  # keep them in its repository (in vendored/, say), or fetch them in each job before it bundles.
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: killianarts/almighty-bolt
+          ref: ${{ env.ALMIGHTY_BOLT_REF }}
+          path: almighty-bolt
+      - uses: actions/cache@v4
+        id: ecl
+        with:
+          path: ~/ecl/ecl-host
+          key: ecl-host-${{ runner.os }}-${{ env.ECL_VERSION }}
+      - name: Build ECL, which vend needs
+        if: steps.ecl.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/ecl/downloads/ecl"
+          curl -fsSL -o "$HOME/ecl/downloads/ecl/ecl-$ECL_VERSION.tgz" \
+            "https://ecl.common-lisp.dev/static/files/release/ecl-$ECL_VERSION.tgz"
+          almighty-bolt/native/build-ecl.sh "$HOME/ecl" host
+      - name: Fetch the dependencies
+        run: |
+          export PATH="$HOME/ecl/ecl-host/bin:$PATH" LD_LIBRARY_PATH="$HOME/ecl/ecl-host/lib"
+          git clone --depth 1 --branch "$VEND_VERSION" https://github.com/fosskers/vend "$RUNNER_TEMP/vend"
+          (cd "$RUNNER_TEMP/vend" && ecl --load build.lisp)
+          export PATH="$RUNNER_TEMP/vend:$PATH"
+          make -C almighty-bolt deps
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vendored
+          path: almighty-bolt/vendored
+
+  # Secrets: MACOS_CERTIFICATE (a Developer ID Application certificate and key, .p12, in base64),
+  # MACOS_CERTIFICATE_PASSWORD, MACOS_IDENTITY ("Developer ID Application: Name (TEAMID)"), and to
+  # notarize APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD.
+  macos:
+    needs: dependencies
+    runs-on: macos-latest
+    env:
+      MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      MACOS_IDENTITY: ${{ secrets.MACOS_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+      - uses: actions/checkout@v4
+        with:
+          repository: killianarts/almighty-bolt
+          ref: ${{ env.ALMIGHTY_BOLT_REF }}
+          path: almighty-bolt
+      - uses: actions/download-artifact@v4
+        with:
+          name: vendored
+          path: almighty-bolt/vendored
+      - run: brew install sbcl
+      - uses: actions/cache@v4
+        id: sbcl
+        with:
+          path: ~/sbcl-release
+          key: sbcl-release-${{ runner.os }}-${{ runner.arch }}-${{ env.SBCL_VERSION }}
+      - name: Build the SBCL that ships
+        if: steps.sbcl.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/sbcl.tar.bz2" \
+            "https://sourceforge.net/projects/sbcl/files/sbcl/$SBCL_VERSION/sbcl-$SBCL_VERSION-source.tar.bz2/download"
+          almighty-bolt/scripts/build-sbcl-macos.sh "$RUNNER_TEMP/sbcl.tar.bz2" "$HOME/sbcl-release"
+      - name: Import the signing certificate
+        if: env.MACOS_CERTIFICATE != ''
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -hex 24)
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$MACOS_CERTIFICATE_PASSWORD" \
+            -f pkcs12 -k "$keychain" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          security default-keychain -s "$keychain"
+          echo "BOLT_SIGNING_IDENTITY=$MACOS_IDENTITY" >> "$GITHUB_ENV"
+          if [ -n "$APPLE_ID" ]; then
+            xcrun notarytool store-credentials bolt --apple-id "$APPLE_ID" \
+              --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+            echo "BOLT_NOTARY_PROFILE=bolt" >> "$GITHUB_ENV"
+          fi
+      - name: Bundle
+        run: |
+          BOLT_SBCL="$HOME/sbcl-release/bin/sbcl" \
+            sbcl --script almighty-bolt/scripts/bundle.lisp macos "$MANIFEST"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: out/macos/*.dmg
+          if-no-files-found: error
+
+  # Secrets: WINDOWS_CERTIFICATE (a code signing certificate and key, .pfx, in base64) and
+  # WINDOWS_CERTIFICATE_PASSWORD. For a signing service, set BOLT_SIGN_COMMAND instead.
+  windows:
+    needs: dependencies
+    runs-on: windows-latest
+    env:
+      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+      - uses: actions/checkout@v4
+        with:
+          repository: killianarts/almighty-bolt
+          ref: ${{ env.ALMIGHTY_BOLT_REF }}
+          path: almighty-bolt
+      - uses: actions/download-artifact@v4
+        with:
+          name: vendored
+          path: almighty-bolt/vendored
+      - name: Install SBCL and Inno Setup
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o "$env:RUNNER_TEMP\sbcl.msi" "https://sourceforge.net/projects/sbcl/files/sbcl/$env:SBCL_VERSION/sbcl-$env:SBCL_VERSION-x86-64-windows-binary.msi/download"
+          Start-Process msiexec.exe -Wait -ArgumentList '/i', "$env:RUNNER_TEMP\sbcl.msi", '/qn', '/norestart'
+          "C:\Program Files\Steel Bank Common Lisp" >> $env:GITHUB_PATH
+          choco install innosetup -y --no-progress
+      - name: Import the signing certificate
+        if: env.WINDOWS_CERTIFICATE != ''
+        shell: pwsh
+        run: |
+          $file = "$env:RUNNER_TEMP\certificate.pfx"
+          [IO.File]::WriteAllBytes($file, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $certificate = Import-PfxCertificate -FilePath $file -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          "BOLT_SIGNING_IDENTITY=$($certificate.Thumbprint)" >> $env:GITHUB_ENV
+      - name: Bundle
+        shell: pwsh
+        run: sbcl --script almighty-bolt/scripts/bundle.lisp windows "$env:MANIFEST"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            out/windows/*.zip
+            out/windows/*-setup.exe
+            out/windows/*.msix
+          if-no-files-found: error
+
+  release:
+    needs: [macos, windows]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: made
+      - name: Attach what was made to the release
+        run: |
+          find made -type f ! -path 'made/vendored/*' -print0 > files
+          xargs -0 gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes < files ||
+            xargs -0 gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber < files
